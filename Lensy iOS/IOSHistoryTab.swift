@@ -21,7 +21,8 @@ struct IOSPeriodControls: View {
                         anchor = shifted(period, anchor: anchor, by: -1)
                     } label: {
                         Image(systemName: "chevron.left")
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
 
@@ -36,7 +37,8 @@ struct IOSPeriodControls: View {
                         anchor = shifted(period, anchor: anchor, by: 1)
                     } label: {
                         Image(systemName: "chevron.right")
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .disabled(iv?.contains(.now) ?? true)
@@ -44,6 +46,7 @@ struct IOSPeriodControls: View {
             }
         }
         .onChange(of: period) { anchor = .now }
+        .sensoryFeedback(.selection, trigger: anchor)
     }
 }
 
@@ -69,78 +72,73 @@ struct IOSHistoryTab: View {
         let avg = groups.isEmpty ? 0 : total / Double(groups.count)
 
         NavigationStack {
-            VStack(spacing: 12) {
-                VStack(spacing: 12) {
-                    IOSPeriodControls(period: $period, anchor: $anchor, options: Period.allCases)
+            List {
+                Section {
+                    VStack(spacing: 12) {
+                        IOSPeriodControls(period: $period, anchor: $anchor, options: Period.allCases)
 
-                    HStack(spacing: 10) {
-                        StatTile(title: "Total worn", target: total, icon: "clock") { hm($0) }
-                        StatTile(title: "Sessions", target: Double(visible.count), icon: "number") {
-                            "\(Int($0.rounded()))"
+                        HStack(spacing: 10) {
+                            StatTile(title: "Total worn", target: total, icon: "clock") { hm($0) }
+                            StatTile(title: "Sessions", target: Double(visible.count), icon: "number") {
+                                "\(Int($0.rounded()))"
+                            }
+                            StatTile(title: "Avg/day", target: avg, icon: "chart.bar") { hm($0) }
                         }
-                        StatTile(title: "Avg/day", target: avg, icon: "chart.bar") { hm($0) }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowBackground(Color.clear)
 
                 if visible.isEmpty {
-                    ContentUnavailableView {
-                        Label("No sessions", systemImage: "eye")
-                    } description: {
-                        Text("Nothing recorded in this period.")
-                    } actions: {
-                        Button("Add a session") { adding = true }
-                            .buttonStyle(.borderedProminent)
+                    Section {
+                        ContentUnavailableView {
+                            Label("No sessions", systemImage: "eye")
+                        } description: {
+                            Text("Nothing recorded in this period.")
+                        } actions: {
+                            Button("Add a session") { adding = true }
+                                .buttonStyle(.borderedProminent)
+                        }
                     }
-                    .frame(maxHeight: .infinity)
+                    .listRowBackground(Color.clear)
                 } else {
-                    List {
-                        ForEach(groups) { g in
-                            Section {
-                                ForEach(g.items) { s in
+                    ForEach(groups) { g in
+                        Section {
+                            ForEach(g.items) { s in
+                                Button { editing = s } label: {
                                     IOSHistoryRow(session: s, limit: limit)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture { editing = s }
-                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                            Button(role: .destructive) {
-                                                sync.delete(s)
-                                            } label: {
-                                                Label("Delete", systemImage: "trash")
-                                            }
-                                            Button {
-                                                editing = s
-                                            } label: {
-                                                Label("Edit", systemImage: "pencil")
-                                            }
-                                            .tint(.blue)
-                                        }
                                 }
-                            } header: {
-                                HStack {
-                                    Text(g.day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-                                    Spacer()
-                                    Text(hm(g.total)).monospacedDigit()
+                                .buttonStyle(.plain)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        sync.delete(s)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                    Button { editing = s } label: {
+                                        Label("Edit", systemImage: "pencil")
+                                    }
+                                    .tint(.blue)
                                 }
+                            }
+                        } header: {
+                            HStack {
+                                Text(g.day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
+                                Spacer()
+                                Text(hm(g.total)).monospacedDigit()
                             }
                         }
                     }
-                    .listStyle(.insetGrouped)
-                    .refreshable {
-                        await sync.sync(force: true)
-                    }
                 }
             }
+            .listStyle(.insetGrouped)
+            .refreshable { await sync.sync(force: true) }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        adding = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("Add session")
+                    Button { adding = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Add session")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     IOSAccountMenu(onRequestSignOut: onRequestSignOut)

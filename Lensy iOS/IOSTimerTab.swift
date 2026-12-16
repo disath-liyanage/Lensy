@@ -11,6 +11,7 @@ struct IOSTimerTab: View {
 
     @State private var restWarning: Int?
     @State private var adjusting = false
+    @State private var confirmStop = false
 
     private var running: Bool { sync.activeStartedAt != nil }
 
@@ -104,7 +105,7 @@ struct IOSTimerTab: View {
                     VStack(spacing: 12) {
                         Button {
                             if running {
-                                sync.stop()
+                                confirmStop = true
                             } else if let worn = weeklyWarning() {
                                 restWarning = worn
                             } else {
@@ -167,6 +168,11 @@ struct IOSTimerTab: View {
             }
             .sheet(isPresented: $adjusting) {
                 IOSAdjustStartSheet(initial: sync.activeStartedAt ?? .now)
+            }
+            .sensoryFeedback(.impact(weight: .medium), trigger: running)
+            .confirmationDialog("Stop timer?", isPresented: $confirmStop, titleVisibility: .visible) {
+                Button("Stop", role: .destructive) { sync.stop() }
+                Button("Keep going", role: .cancel) {}
             }
             .alert(
                 "Take a rest day?",

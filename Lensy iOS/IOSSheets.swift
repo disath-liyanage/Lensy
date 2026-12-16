@@ -101,7 +101,7 @@ struct IOSLoginView: View {
                         field(icon: "envelope", focused: focus == .email) {
                             TextField("Email", text: $email)
                                 .keyboardType(.emailAddress)
-                                .textContentType(.emailAddress)
+                                .textContentType(.username)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .submitLabel(.next)
@@ -182,94 +182,29 @@ struct IOSLoginView: View {
     }
 }
 
-struct IOSWornTimeSheet: View {
-    @Environment(SyncService.self) private var sync
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("wearLimitHours") private var limit = 14
-    @State private var start: Date = Date.now.addingTimeInterval(-3600)
-
-    private let nudges = [-60, -30, -15, -5, 5, 15]
-
-    private func label(_ m: Int) -> String {
-        let sign = m < 0 ? "-" : "+"
-        let a = abs(m)
-        return a >= 60 ? "\(sign)\(a / 60)h" : "\(sign)\(a)m"
-    }
-
-    private func nudge(_ m: Int) {
-        start = min(start.addingTimeInterval(Double(m) * 60), Date.now)
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 20) {
-                DatePicker("Put on at", selection: $start, in: ...Date.now)
-                    .datePickerStyle(.compact)
-                    .padding()
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
-                    spacing: 8
-                ) {
-                    ForEach(nudges, id: \.self) { m in
-                        Button {
-                            nudge(m)
-                        } label: {
-                            Text(label(m))
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(m > 0 && start.addingTimeInterval(Double(m) * 60) > Date.now)
-                    }
-                }
-
-                PreviewStatCard {
-                    let removeAt = start.addingTimeInterval(Double(limit) * 3600)
-                    PreviewStat(
-                        title: "Put on",
-                        main: start.formatted(date: .omitted, time: .shortened),
-                        sub: start.formatted(.dateTime.month(.abbreviated).day())
-                    )
-                    Divider().frame(height: 36).padding(.horizontal, 14)
-                    PreviewStat(
-                        title: "Remove at",
-                        main: removeAt.formatted(date: .omitted, time: .shortened),
-                        sub: removeAt.formatted(.dateTime.month(.abbreviated).day())
-                    )
-                }
-
-                Spacer()
-            }
-            .padding(20)
-            .navigationTitle("Already wearing them?")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Start") {
-                        sync.start(at: start)
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
-        }
-        .presentationDetents([.medium])
-    }
-}
-
-struct IOSAdjustStartSheet: View {
-    @Environment(SyncService.self) private var sync
+struct IOSStartTimeSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("wearLimitHours") private var limit = 14
     @State private var start: Date
 
+    let title: String
+    let confirmTitle: String
+    let showsWornSoFar: Bool
+    let onConfirm: (Date) -> Void
+
     private let nudges = [-60, -30, -15, -5, 5, 15]
 
-    init(initial: Date) {
+    init(
+        title: String,
+        confirmTitle: String,
+        initial: Date,
+        showsWornSoFar: Bool,
+        onConfirm: @escaping (Date) -> Void
+    ) {
+        self.title = title
+        self.confirmTitle = confirmTitle
+        self.showsWornSoFar = showsWornSoFar
+        self.onConfirm = onConfirm
         _start = State(initialValue: initial)
     }
 
@@ -296,11 +231,8 @@ struct IOSAdjustStartSheet: View {
                     spacing: 8
                 ) {
                     ForEach(nudges, id: \.self) { m in
-                        Button {
-                            nudge(m)
-                        } label: {
-                            Text(label(m))
-                                .frame(maxWidth: .infinity)
+                        Button { nudge(m) } label: {
+                            Text(label(m)).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         .disabled(m > 0 && start.addingTimeInterval(Double(m) * 60) > Date.now)
@@ -310,14 +242,21 @@ struct IOSAdjustStartSheet: View {
                 PreviewStatCard {
                     let limitSecs = Double(limit) * 3600
                     let wornSecs = Date.now.timeIntervalSince(start)
-                    let isFuture = start > Date.now
                     let removeAt = start.addingTimeInterval(limitSecs)
 
-                    PreviewStat(
-                        title: "Worn so far",
-                        main: isFuture ? "0m" : hm(wornSecs / 3600),
-                        sub: wornSecs > limitSecs && !isFuture ? "Over limit" : " "
-                    )
+                    if showsWornSoFar {
+                        PreviewStat(
+                            title: "Worn so far",
+                            main: wornSecs <= 0 ? "0m" : hm(wornSecs / 3600),
+                            sub: wornSecs > limitSecs ? "Over limit" : " "
+                        )
+                    } else {
+                        PreviewStat(
+                            title: "Put on",
+                            main: start.formatted(date: .omitted, time: .shortened),
+                            sub: start.formatted(.dateTime.month(.abbreviated).day())
+                        )
+                    }
                     Divider().frame(height: 36).padding(.horizontal, 14)
                     PreviewStat(
                         title: "Remove at",
@@ -329,22 +268,51 @@ struct IOSAdjustStartSheet: View {
                 Spacer()
             }
             .padding(20)
-            .navigationTitle("Adjust start time")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        sync.adjustStart(to: start)
+                    Button(confirmTitle) {
+                        onConfirm(start)
                         dismiss()
                     }
                     .fontWeight(.semibold)
                 }
             }
         }
+        .sensoryFeedback(.selection, trigger: start)
         .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+struct IOSWornTimeSheet: View {
+    @Environment(SyncService.self) private var sync
+
+    var body: some View {
+        IOSStartTimeSheet(
+            title: "Already wearing them?",
+            confirmTitle: "Start",
+            initial: Date.now.addingTimeInterval(-3600),
+            showsWornSoFar: false
+        ) { sync.start(at: $0) }
+    }
+}
+
+struct IOSAdjustStartSheet: View {
+    @Environment(SyncService.self) private var sync
+    let initial: Date
+
+    var body: some View {
+        IOSStartTimeSheet(
+            title: "Adjust start time",
+            confirmTitle: "Save",
+            initial: initial,
+            showsWornSoFar: true
+        ) { sync.adjustStart(to: $0) }
     }
 }
 
@@ -385,7 +353,8 @@ struct IOSSessionEditor: View {
                             .foregroundStyle(valid ? Color.secondary : Color.red)
                     }
                 }
-                TextField("Note", text: $note)
+                TextField("Note", text: $note, axis: .vertical)
+                    .lineLimit(1...4)
             }
             .navigationTitle(session == nil ? "Add session" : "Edit session")
             .navigationBarTitleDisplayMode(.inline)
@@ -470,6 +439,7 @@ struct IOSSettingsSheet: View {
                     }
                 }
 
+                #if DEBUG
                 Section {
                     Button("Test put-on reminder") { notifier.sendTest(category: "puton") }
                     Button("Test remove reminder") { notifier.sendTest(category: "remove") }
@@ -478,6 +448,7 @@ struct IOSSettingsSheet: View {
                 } footer: {
                     Text("Arrives in about 10 seconds.")
                 }
+                #endif
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

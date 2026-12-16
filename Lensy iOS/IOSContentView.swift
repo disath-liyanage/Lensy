@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct IOSContentView: View {
     @Environment(AuthStore.self) private var auth
@@ -43,9 +44,35 @@ struct IOSContentView: View {
             if loggedIn { Task { await notifier.requestAccess() } }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active || phase == .background {
+            switch phase {
+            case .active:
                 Task { await sync.sync() }
+            case .background:
+                syncInBackground()
+            default:
+                break
             }
+        }
+    }
+
+    @MainActor
+    private func syncInBackground() {
+        final class TokenBox {
+            var id: UIBackgroundTaskIdentifier = .invalid
+        }
+        let box = TokenBox()
+        let endTask: @MainActor () -> Void = {
+            guard box.id != .invalid else { return }
+            let id = box.id
+            box.id = .invalid
+            UIApplication.shared.endBackgroundTask(id)
+        }
+        box.id = UIApplication.shared.beginBackgroundTask(withName: "LensySync") {
+            Task { @MainActor in endTask() }
+        }
+        Task { @MainActor in
+            await sync.sync()
+            endTask()
         }
     }
 
@@ -75,7 +102,7 @@ struct IOSContentView: View {
                 )
             }
         }
-        .overlay(alignment: .bottom) { undoToast }
+        .safeAreaInset(edge: .bottom) { undoToast }
         .animation(.snappy, value: sync.lastDeleted == nil)
         .sheet(isPresented: Binding(
             get: { notifier.askWornTime },
@@ -110,7 +137,7 @@ struct IOSContentView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
             .glassEffect(.regular, in: .capsule)
-            .padding(.bottom, 70)
+            .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

@@ -99,6 +99,7 @@ struct IOSReportsTab: View {
                         }
                     }
                     .chartXSelection(value: $selectedDay)
+                    .sensoryFeedback(.selection, trigger: selected?.day)
                     .chartXScale(domain: iv.start...iv.end)
                     .chartYScale(domain: 0...max(Double(limit) + 2, peak))
                     .chartXAxis {
