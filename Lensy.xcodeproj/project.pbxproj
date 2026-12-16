@@ -8,13 +8,25 @@
 
 /* Begin PBXBuildFile section */
 		B333359230728996007C558D /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = B333359130728996007C558D /* Supabase */; };
+		B3A100043072900000B241CD /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = B3A100053072900000B241CD /* Supabase */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		B3A100033072900000B241CD /* Lensy iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Lensy iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B3BD31DA3072411E00B241CD /* Lensy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lensy.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		B3A100013072900000B241CD /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		B3A100023072900000B241CD /* Lensy iOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Lensy iOS";
+			sourceTree = "<group>";
+		};
 		B3BD31DC3072411E00B241CD /* Lensy */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Lensy;
@@ -23,6 +35,12 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		B3A100073072900000B241CD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				B3A100043072900000B241CD /* Supabase in Frameworks */,
+			);
+		};
 		B3BD31D73072411E00B241CD /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
@@ -35,7 +53,9 @@
 		B3BD31D13072411E00B241CD = {
 			isa = PBXGroup;
 			children = (
+				B3A100013072900000B241CD /* Shared */,
 				B3BD31DC3072411E00B241CD /* Lensy */,
+				B3A100023072900000B241CD /* Lensy iOS */,
 				B3BD31DB3072411E00B241CD /* Products */,
 			);
 			sourceTree = "<group>";
@@ -44,6 +64,7 @@
 			isa = PBXGroup;
 			children = (
 				B3BD31DA3072411E00B241CD /* Lensy.app */,
+				B3A100033072900000B241CD /* Lensy iOS.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -51,6 +72,28 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		B3A100103072900000B241CD /* Lensy iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B3A100113072900000B241CD /* Build configuration list for PBXNativeTarget "Lensy iOS" */;
+			buildPhases = (
+				B3A100063072900000B241CD /* Sources */,
+				B3A100073072900000B241CD /* Frameworks */,
+				B3A100083072900000B241CD /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				B3A100013072900000B241CD /* Shared */,
+				B3A100023072900000B241CD /* Lensy iOS */,
+			);
+			name = "Lensy iOS";
+			packageProductDependencies = (
+				B3A100053072900000B241CD /* Supabase */,
+			);
+			productName = "Lensy iOS";
+			productReference = B3A100033072900000B241CD /* Lensy iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
 		B3BD31D93072411E00B241CD /* Lensy */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = B3BD31E73072411F00B241CD /* Build configuration list for PBXNativeTarget "Lensy" */;
@@ -62,6 +105,7 @@
 			buildRules = (
 			);
 			fileSystemSynchronizedGroups = (
+				B3A100013072900000B241CD /* Shared */,
 				B3BD31DC3072411E00B241CD /* Lensy */,
 			);
 			name = Lensy;
@@ -80,8 +124,11 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2700;
-				LastUpgradeCheck = 2700;
+				LastUpgradeCheck = 2730;
 				TargetAttributes = {
+					B3A100103072900000B241CD = {
+						CreatedOnToolsVersion = 27.3;
+					};
 					B3BD31D93072411E00B241CD = {
 						CreatedOnToolsVersion = 27.0;
 					};
@@ -105,11 +152,17 @@
 			projectRoot = "";
 			targets = (
 				B3BD31D93072411E00B241CD /* Lensy */,
+				B3A100103072900000B241CD /* Lensy iOS */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		B3A100083072900000B241CD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
 		B3BD31D83072411E00B241CD /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
@@ -118,6 +171,11 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		B3A100063072900000B241CD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 		B3BD31D63072411E00B241CD /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
@@ -160,6 +218,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = RN9TP894M8;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -185,6 +244,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -224,6 +284,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = RN9TP894M8;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -242,6 +303,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 			};
 			name = Release;
@@ -256,6 +318,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = RN9TP894M8;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -271,7 +334,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = disath.dev.Lensy;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.disath.lensy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -293,6 +356,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = RN9TP894M8;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -308,7 +372,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = disath.dev.Lensy;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.disath.lensy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -320,9 +384,93 @@
 			};
 			name = Release;
 		};
+		B3A100123072900000B241CD /* Debug configuration for PBXNativeTarget "Lensy iOS" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Lensy;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = RN9TP894M8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lensy;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.disath.lensy;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B3A100133072900000B241CD /* Release configuration for PBXNativeTarget "Lensy iOS" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Lensy;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = RN9TP894M8;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lensy;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.disath.lensy;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		B3A100113072900000B241CD /* Build configuration list for PBXNativeTarget "Lensy iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B3A100123072900000B241CD /* Debug configuration for PBXNativeTarget "Lensy iOS" */,
+				B3A100133072900000B241CD /* Release configuration for PBXNativeTarget "Lensy iOS" */,
+			);
+			defaultConfigurationName = Release;
+		};
 		B3BD31D53072411E00B241CD /* Build configuration list for PBXProject "Lensy" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -356,6 +504,11 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		B333359130728996007C558D /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B333359030728996007C558D /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+		B3A100053072900000B241CD /* Supabase */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = B333359030728996007C558D /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;

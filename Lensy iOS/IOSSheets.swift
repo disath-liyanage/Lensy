@@ -1,0 +1,494 @@
+import SwiftUI
+import UIKit
+
+struct IOSLoginView: View {
+    @Environment(AuthStore.self) private var auth
+    @Environment(SyncService.self) private var sync
+
+    enum Field: Hashable { case email, password }
+
+    @State private var email = ""
+    @State private var password = ""
+    @State private var showPassword = false
+    @State private var busy = false
+    @FocusState private var focus: Field?
+
+    private var canSubmit: Bool { !email.isEmpty && !password.isEmpty && !busy }
+
+    private func submit() {
+        guard canSubmit else { return }
+        focus = nil
+        busy = true
+        Task {
+            await auth.signIn(
+                email: email.trimmingCharacters(in: .whitespaces),
+                password: password
+            )
+            if auth.isLoggedIn { await sync.sync(force: true) }
+            busy = false
+        }
+    }
+
+    private var background: some View {
+        ZStack {
+            Color(uiColor: .systemBackground)
+            RadialGradient(
+                colors: [Color.accentColor.opacity(0.22), .clear],
+                center: .topLeading,
+                startRadius: 0,
+                endRadius: 460
+            )
+            RadialGradient(
+                colors: [Color.purple.opacity(0.14), .clear],
+                center: .bottomTrailing,
+                startRadius: 0,
+                endRadius: 460
+            )
+        }
+        .ignoresSafeArea()
+    }
+
+    private func field<Content: View>(
+        icon: String,
+        focused: Bool,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(focused ? Color.accentColor : Color.secondary)
+                .frame(width: 20)
+            HStack(spacing: 8) {
+                content()
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 50)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(
+                    focused ? Color.accentColor : Color.primary.opacity(0.1),
+                    lineWidth: focused ? 2 : 1
+                )
+        )
+        .animation(.snappy(duration: 0.15), value: focused)
+    }
+
+    var body: some View {
+        ZStack {
+            background
+
+            ScrollView {
+                VStack(spacing: 28) {
+                    VStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(Color.accentColor.gradient)
+                                .frame(width: 80, height: 80)
+                            Image(systemName: "eye.fill")
+                                .font(.system(size: 36, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .shadow(color: Color.accentColor.opacity(0.3), radius: 14, y: 6)
+
+                        Text("Welcome to Lensy")
+                            .font(.title.weight(.semibold))
+                        Text("Sign in to track your lens wear")
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(spacing: 12) {
+                        field(icon: "envelope", focused: focus == .email) {
+                            TextField("Email", text: $email)
+                                .keyboardType(.emailAddress)
+                                .textContentType(.emailAddress)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .submitLabel(.next)
+                                .focused($focus, equals: .email)
+                                .onSubmit { focus = .password }
+                        }
+
+                        field(icon: "lock", focused: focus == .password) {
+                            if showPassword {
+                                TextField("Password", text: $password)
+                                    .textContentType(.password)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .submitLabel(.go)
+                                    .focused($focus, equals: .password)
+                                    .onSubmit(submit)
+                            } else {
+                                SecureField("Password", text: $password)
+                                    .textContentType(.password)
+                                    .submitLabel(.go)
+                                    .focused($focus, equals: .password)
+                                    .onSubmit(submit)
+                            }
+                            Button {
+                                showPassword.toggle()
+                                focus = .password
+                            } label: {
+                                Image(systemName: showPassword ? "eye.slash" : "eye")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if let e = auth.errorMessage {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text(e)
+                                .font(.callout)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .foregroundStyle(.red)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                    }
+
+                    Button(action: submit) {
+                        ZStack {
+                            Text("Sign in")
+                                .opacity(busy ? 0 : 1)
+                            if busy {
+                                ProgressView()
+                                    .tint(.white)
+                            }
+                        }
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(
+                            Color.accentColor.opacity(canSubmit || busy ? 1 : 0.4),
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canSubmit)
+                }
+                .padding(24)
+                .frame(maxWidth: 420)
+                .padding(.top, 48)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .onAppear {
+            auth.errorMessage = nil
+        }
+    }
+}
+
+struct IOSWornTimeSheet: View {
+    @Environment(SyncService.self) private var sync
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("wearLimitHours") private var limit = 14
+    @State private var start: Date = Date.now.addingTimeInterval(-3600)
+
+    private let nudges = [-60, -30, -15, -5, 5, 15]
+
+    private func label(_ m: Int) -> String {
+        let sign = m < 0 ? "-" : "+"
+        let a = abs(m)
+        return a >= 60 ? "\(sign)\(a / 60)h" : "\(sign)\(a)m"
+    }
+
+    private func nudge(_ m: Int) {
+        start = min(start.addingTimeInterval(Double(m) * 60), Date.now)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 20) {
+                DatePicker("Put on at", selection: $start, in: ...Date.now)
+                    .datePickerStyle(.compact)
+                    .padding()
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
+                    spacing: 8
+                ) {
+                    ForEach(nudges, id: \.self) { m in
+                        Button {
+                            nudge(m)
+                        } label: {
+                            Text(label(m))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(m > 0 && start.addingTimeInterval(Double(m) * 60) > Date.now)
+                    }
+                }
+
+                PreviewStatCard {
+                    let removeAt = start.addingTimeInterval(Double(limit) * 3600)
+                    PreviewStat(
+                        title: "Put on",
+                        main: start.formatted(date: .omitted, time: .shortened),
+                        sub: start.formatted(.dateTime.month(.abbreviated).day())
+                    )
+                    Divider().frame(height: 36).padding(.horizontal, 14)
+                    PreviewStat(
+                        title: "Remove at",
+                        main: removeAt.formatted(date: .omitted, time: .shortened),
+                        sub: removeAt.formatted(.dateTime.month(.abbreviated).day())
+                    )
+                }
+
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("Already wearing them?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Start") {
+                        sync.start(at: start)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+struct IOSAdjustStartSheet: View {
+    @Environment(SyncService.self) private var sync
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("wearLimitHours") private var limit = 14
+    @State private var start: Date
+
+    private let nudges = [-60, -30, -15, -5, 5, 15]
+
+    init(initial: Date) {
+        _start = State(initialValue: initial)
+    }
+
+    private func label(_ m: Int) -> String {
+        let sign = m < 0 ? "-" : "+"
+        let a = abs(m)
+        return a >= 60 ? "\(sign)\(a / 60)h" : "\(sign)\(a)m"
+    }
+
+    private func nudge(_ m: Int) {
+        start = min(start.addingTimeInterval(Double(m) * 60), Date.now)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 20) {
+                DatePicker("Put on at", selection: $start, in: ...Date.now)
+                    .datePickerStyle(.compact)
+                    .padding()
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
+                    spacing: 8
+                ) {
+                    ForEach(nudges, id: \.self) { m in
+                        Button {
+                            nudge(m)
+                        } label: {
+                            Text(label(m))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(m > 0 && start.addingTimeInterval(Double(m) * 60) > Date.now)
+                    }
+                }
+
+                PreviewStatCard {
+                    let limitSecs = Double(limit) * 3600
+                    let wornSecs = Date.now.timeIntervalSince(start)
+                    let isFuture = start > Date.now
+                    let removeAt = start.addingTimeInterval(limitSecs)
+
+                    PreviewStat(
+                        title: "Worn so far",
+                        main: isFuture ? "0m" : hm(wornSecs / 3600),
+                        sub: wornSecs > limitSecs && !isFuture ? "Over limit" : " "
+                    )
+                    Divider().frame(height: 36).padding(.horizontal, 14)
+                    PreviewStat(
+                        title: "Remove at",
+                        main: removeAt.formatted(date: .omitted, time: .shortened),
+                        sub: removeAt.formatted(.dateTime.month(.abbreviated).day())
+                    )
+                }
+
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("Adjust start time")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        sync.adjustStart(to: start)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+struct IOSSessionEditor: View {
+    @Environment(SyncService.self) private var sync
+    @Environment(\.dismiss) private var dismiss
+    let session: WearSession?
+    private let wasRunning: Bool
+
+    @State private var start: Date
+    @State private var end: Date
+    @State private var running: Bool
+    @State private var note: String
+
+    init(session: WearSession?) {
+        self.session = session
+        let active = session != nil && session?.endedAt == nil
+        wasRunning = active
+        _start = State(initialValue: session?.startedAt ?? Date.now.addingTimeInterval(-8 * 3600))
+        _end = State(initialValue: session?.endedAt ?? .now)
+        _running = State(initialValue: active)
+        _note = State(initialValue: session?.note ?? "")
+    }
+
+    private var valid: Bool { running || end > start }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Lenses in", selection: $start, in: ...Date.now)
+                if wasRunning {
+                    Toggle("Still running", isOn: $running)
+                }
+                if !running {
+                    DatePicker("Lenses out", selection: $end, in: ...Date.now)
+                    LabeledContent("Duration") {
+                        Text(valid ? hm(end.timeIntervalSince(start) / 3600) : "End must be after start")
+                            .foregroundStyle(valid ? Color.secondary : Color.red)
+                    }
+                }
+                TextField("Note", text: $note)
+            }
+            .navigationTitle(session == nil ? "Add session" : "Edit session")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        sync.save(session, start: start, end: running ? nil : end, note: note)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(!valid)
+                }
+            }
+        }
+    }
+}
+
+struct IOSSettingsSheet: View {
+    @Environment(SyncService.self) private var sync
+    @Environment(NotificationService.self) private var notifier
+    @Environment(\.dismiss) private var dismiss
+
+    @AppStorage("wearLimitHours") private var limit = 14
+    @AppStorage("maxDaysPerWeek") private var maxDays = 6
+    @AppStorage("putOnReminder") private var putOnOn = true
+    @AppStorage("removeReminder") private var removeOn = true
+    @AppStorage("putOnMinutes") private var putOnMinutes = 480
+    @AppStorage("snoozeMinutes") private var snooze = 15
+
+    private var putOnTime: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(
+                    bySettingHour: putOnMinutes / 60,
+                    minute: putOnMinutes % 60,
+                    second: 0,
+                    of: .now
+                ) ?? .now
+            },
+            set: {
+                let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                putOnMinutes = (c.hour ?? 8) * 60 + (c.minute ?? 0)
+            }
+        )
+    }
+
+    private var settingsKey: String {
+        "\(limit)|\(maxDays)|\(putOnOn)|\(removeOn)|\(putOnMinutes)|\(snooze)"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Wear") {
+                    Stepper("Wear time: \(limit) hours", value: $limit, in: 4...20)
+                    Stepper("Max days per week: \(maxDays)", value: $maxDays, in: 1...7)
+                }
+
+                Section("Reminders") {
+                    Toggle("Remind me to put lenses in", isOn: $putOnOn)
+                    if putOnOn {
+                        DatePicker("Time", selection: putOnTime, displayedComponents: .hourAndMinute)
+                    }
+                    Toggle("Remind me to take lenses out", isOn: $removeOn)
+                    Picker("Snooze for", selection: $snooze) {
+                        ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) min").tag($0) }
+                    }
+                    if notifier.denied {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Notifications are turned off for Lensy. Turn them on in Settings.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            Button("Open Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    Button("Test put-on reminder") { notifier.sendTest(category: "puton") }
+                    Button("Test remove reminder") { notifier.sendTest(category: "remove") }
+                } header: {
+                    Text("Test")
+                } footer: {
+                    Text("Arrives in about 10 seconds.")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
+        .onChange(of: settingsKey) { sync.replanReminders() }
+        .task { await notifier.refreshAuthorization() }
+    }
+}

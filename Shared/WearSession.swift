@@ -2,7 +2,9 @@ import Foundation
 import SwiftData
 import Supabase
 import UserNotifications
+#if os(macOS)
 import AppKit
+#endif
 import AppIntents
 
 nonisolated struct DefaultsStorage: AuthLocalStorage {
@@ -287,10 +289,12 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func bringToFront() {
+        #if os(macOS)
         NSApp.activate(ignoringOtherApps: true)
         if !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) {
             NSWorkspace.shared.open(Bundle.main.bundleURL)
         }
+        #endif
     }
 
     private func handle(action: String, category: String) {

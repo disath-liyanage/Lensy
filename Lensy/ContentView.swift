@@ -2,140 +2,6 @@ import SwiftUI
 import SwiftData
 import Charts
 
-private func clock(_ t: TimeInterval) -> String {
-    let s = Int(max(t, 0))
-    return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
-}
-
-private func hm(_ hours: Double) -> String {
-    let m = Int((hours * 60).rounded())
-    return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
-}
-
-private func whenText(_ d: Date) -> String {
-    let cal = Calendar.current
-    let t = d.formatted(date: .omitted, time: .shortened)
-    if cal.isDateInToday(d) { return t }
-    if cal.isDateInYesterday(d) { return "Yesterday " + t }
-    if cal.isDateInTomorrow(d) { return "Tomorrow " + t }
-    return d.formatted(.dateTime.weekday(.abbreviated)) + " " + t
-}
-
-enum Period: String, CaseIterable, Hashable {
-    case week = "Week"
-    case month = "Month"
-    case year = "Year"
-    case all = "All"
-}
-
-private func interval(_ p: Period, anchor: Date) -> DateInterval? {
-    let cal = mondayCalendar
-    switch p {
-    case .week: return cal.dateInterval(of: .weekOfYear, for: anchor)
-    case .month: return cal.dateInterval(of: .month, for: anchor)
-    case .year: return cal.dateInterval(of: .year, for: anchor)
-    case .all: return nil
-    }
-}
-
-private func shifted(_ p: Period, anchor: Date, by n: Int) -> Date {
-    let cal = mondayCalendar
-    switch p {
-    case .week: return cal.date(byAdding: .weekOfYear, value: n, to: anchor) ?? anchor
-    case .month: return cal.date(byAdding: .month, value: n, to: anchor) ?? anchor
-    case .year: return cal.date(byAdding: .year, value: n, to: anchor) ?? anchor
-    case .all: return anchor
-    }
-}
-
-private func periodTitle(_ p: Period, _ iv: DateInterval?) -> String {
-    guard let iv else { return "All time" }
-    switch p {
-    case .week:
-        let last = iv.end.addingTimeInterval(-1)
-        return iv.start.formatted(.dateTime.day().month(.abbreviated))
-            + " - "
-            + last.formatted(.dateTime.day().month(.abbreviated).year())
-    case .month: return iv.start.formatted(.dateTime.month(.wide).year())
-    case .year: return iv.start.formatted(.dateTime.year())
-    case .all: return "All time"
-    }
-}
-
-struct DayTotal: Identifiable {
-    let day: Date
-    let hours: Double
-    var id: Date { day }
-}
-
-private func dayTotals(_ sessions: [WearSession], in iv: DateInterval) -> [DayTotal] {
-    let cal = mondayCalendar
-    var result: [DayTotal] = []
-    var day = cal.startOfDay(for: iv.start)
-    while day < iv.end {
-        let next = cal.date(byAdding: .day, value: 1, to: day)!
-        let secs = sessions.reduce(0.0) { acc, s in
-            let a = max(s.startedAt, day)
-            let b = min(s.endedAt ?? .now, next)
-            return acc + max(0, b.timeIntervalSince(a))
-        }
-        result.append(DayTotal(day: day, hours: secs / 3600))
-        day = next
-    }
-    return result
-}
-
-private func timeRange(_ s: WearSession) -> String {
-    let start = s.startedAt.formatted(date: .omitted, time: .shortened)
-    guard let end = s.endedAt else { return start + " - now" }
-    let cal = mondayCalendar
-    let days = cal.dateComponents(
-        [.day],
-        from: cal.startOfDay(for: s.startedAt),
-        to: cal.startOfDay(for: end)
-    ).day ?? 0
-    return start + " - " + end.formatted(date: .omitted, time: .shortened)
-        + (days > 0 ? " (+\(days)d)" : "")
-}
-
-extension View {
-    func card(padding: CGFloat = 12) -> some View {
-        self
-            .padding(padding)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    func hoverLift(_ scale: CGFloat = 1.04) -> some View {
-        modifier(HoverLift(scale: scale))
-    }
-}
-
-struct HoverLift: ViewModifier {
-    var scale: CGFloat = 1.04
-    @State private var hovering = false
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(hovering ? scale : 1)
-            .animation(.snappy(duration: 0.18), value: hovering)
-            .onHover { hovering = $0 }
-    }
-}
-
-struct CountingText: View, Animatable {
-    var value: Double
-    let format: (Double) -> String
-
-    var animatableData: Double {
-        get { value }
-        set { value = newValue }
-    }
-
-    var body: some View {
-        Text(format(value))
-    }
-}
-
 struct PillBar<Option: Hashable>: View {
     let options: [Option]
     @Binding var selection: Option
@@ -173,20 +39,6 @@ struct PillBar<Option: Hashable>: View {
         }
         .padding(3)
         .glassEffect(.regular, in: .capsule)
-    }
-}
-
-enum MainTab: String, CaseIterable, Hashable {
-    case timer = "Timer"
-    case history = "History"
-    case reports = "Reports"
-
-    var icon: String {
-        switch self {
-        case .timer: "timer"
-        case .history: "clock.arrow.circlepath"
-        case .reports: "chart.bar.xaxis"
-        }
     }
 }
 
@@ -398,37 +250,6 @@ struct ContentView: View {
     }
 }
 
-struct SyncStatusView: View {
-    @Environment(SyncService.self) private var sync
-
-    var body: some View {
-        HStack(spacing: 6) {
-            switch sync.state {
-            case .idle:
-                Image(systemName: "icloud")
-                Text("Not synced yet")
-            case .syncing:
-                ProgressView().controlSize(.mini)
-                Text("Syncing...")
-            case .synced(let date):
-                Image(systemName: "checkmark.icloud").foregroundStyle(.green)
-                Text("Synced " + date.formatted(date: .omitted, time: .shortened))
-            case .failed(let message):
-                Image(systemName: "exclamationmark.icloud").foregroundStyle(.orange)
-                Text(message)
-                Button("Retry") { Task { await sync.sync(force: true) } }
-                    .buttonStyle(.link)
-            }
-            if sync.pending > 0 {
-                Text("- \(sync.pending) waiting")
-            }
-            Spacer()
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-}
-
 struct LoginView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(SyncService.self) private var sync
@@ -597,103 +418,6 @@ struct LoginView: View {
     }
 }
 
-struct StatTile: View {
-    let title: String
-    let target: Double
-    var icon: String? = nil
-    var tint: Color = .primary
-    let format: (Double) -> String
-
-    @State private var shown: Double
-    @State private var hovering = false
-
-    init(
-        title: String,
-        target: Double,
-        icon: String? = nil,
-        tint: Color = .primary,
-        format: @escaping (Double) -> String
-    ) {
-        self.title = title
-        self.target = target
-        self.icon = icon
-        self.tint = tint
-        self.format = format
-        _shown = State(initialValue: target)
-    }
-
-    private func replay() {
-        var t = Transaction()
-        t.disablesAnimations = true
-        withTransaction(t) { shown = 0 }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(30))
-            withAnimation(.easeOut(duration: 0.9)) { shown = target }
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(.caption2)
-                }
-                Text(title)
-                    .font(.caption)
-            }
-            .foregroundStyle(.secondary)
-
-            CountingText(value: shown, format: format)
-                .font(.title3.weight(.semibold).monospacedDigit())
-                .foregroundStyle(tint)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-        .scaleEffect(hovering ? 1.03 : 1)
-        .shadow(color: .black.opacity(hovering ? 0.12 : 0), radius: 8, y: 4)
-        .animation(.snappy(duration: 0.2), value: hovering)
-        .onHover { inside in
-            hovering = inside
-            if inside { replay() }
-        }
-        .onChange(of: target) { _, new in
-            withAnimation(.easeOut(duration: 0.5)) { shown = new }
-        }
-    }
-}
-
-struct PreviewStat: View {
-    let title: String
-    let main: String
-    let sub: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(main).font(.callout.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-            Text(sub).font(.caption2).foregroundStyle(sub == "Over limit" ? .red : .secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct PreviewStatCard<Content: View>: View {
-    let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            content
-        }
-        .padding(18)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
 struct DateTimeField: View {
     @Binding var date: Date
 
@@ -757,71 +481,6 @@ struct DateTimeField: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
         .onChange(of: date) { _, v in
             if v > Date.now { date = Date.now }
-        }
-    }
-}
-
-struct DayDot: View {
-    let worn: Bool
-    let today: Bool
-    let future: Bool
-    let label: String
-
-    @State private var hovering = false
-
-    var body: some View {
-        ZStack {
-            if today {
-                Circle().fill(Color.accentColor.opacity(0.18))
-                Circle().strokeBorder(Color.accentColor, lineWidth: 2)
-            }
-            Circle()
-                .fill(worn ? Color.green : (today ? Color.accentColor : Color.clear))
-                .overlay(
-                    Circle().strokeBorder(
-                        Color.primary.opacity(future ? 0.12 : 0.28),
-                        lineWidth: (worn || today) ? 0 : 1
-                    )
-                )
-                .frame(width: 14, height: 14)
-        }
-        .frame(width: 28, height: 28)
-        .scaleEffect(hovering ? 1.25 : 1)
-        .animation(.snappy(duration: 0.18), value: hovering)
-        .onHover { hovering = $0 }
-        .help(label)
-    }
-}
-
-struct WeekLine: View {
-    let sessions: [WearSession]
-    let maxDays: Int
-
-    var body: some View {
-        let cal = mondayCalendar
-        let week = cal.dateInterval(of: .weekOfYear, for: .now)
-            ?? DateInterval(start: .now, duration: 7 * 86400)
-        let worn = wornDays(sessions, in: week)
-        let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: week.start) }
-        let todayStart = cal.startOfDay(for: .now)
-
-        HStack(spacing: 16) {
-            HStack(spacing: 6) {
-                ForEach(days, id: \.self) { day in
-                    let isWorn = worn.contains(day)
-                    DayDot(
-                        worn: isWorn,
-                        today: cal.isDateInToday(day),
-                        future: day > todayStart,
-                        label: day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-                            + (isWorn ? " - worn" : "")
-                    )
-                }
-            }
-
-            Text("\(worn.count) of \(maxDays) days this week")
-                .font(.callout)
-                .foregroundStyle(worn.count >= maxDays ? Color.orange : Color.secondary)
         }
     }
 }
@@ -991,81 +650,6 @@ struct TimerTab: View {
         } message: {
             Text("You've already worn your lenses on \(restWarning ?? maxDays) of 7 days this week, and your limit is \(maxDays). A rest day helps keep your eyes healthy.")
         }
-    }
-}
-
-struct LiveRing: View {
-    let start: Date
-    let limit: Int
-    var size: CGFloat = 260
-    var showRemoveAt = true
-
-    private func subtitle(elapsed: TimeInterval, cap: Double) -> String {
-        let remaining = cap - elapsed
-        let removeAt = start.addingTimeInterval(cap)
-        if remaining <= 0 {
-            let over = "Over by " + hm(-remaining / 3600)
-            return showRemoveAt ? "Remove lenses now\n" + over : over
-        }
-        let left = hm(remaining / 3600) + " left"
-        return showRemoveAt ? "Remove at " + whenText(removeAt) + "\n" + left : left
-    }
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let elapsed = ctx.date.timeIntervalSince(start)
-            let cap = Double(limit) * 3600
-            let remaining = cap - elapsed
-            RingView(
-                progress: elapsed / cap,
-                color: remaining <= 0 ? .red : (remaining < cap * 0.15 ? .orange : .green),
-                title: clock(elapsed),
-                subtitle: subtitle(elapsed: elapsed, cap: cap),
-                size: size
-            )
-        }
-    }
-}
-
-struct RingView: View {
-    let progress: Double
-    let color: Color
-    let title: String
-    var subtitle: String = ""
-    var size: CGFloat = 260
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(.quaternary, lineWidth: size * 0.06)
-            Circle()
-                .trim(from: 0, to: min(max(progress, 0), 1))
-                .stroke(color, style: StrokeStyle(lineWidth: size * 0.06, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.snappy, value: progress)
-            VStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: size * 0.146, weight: .semibold, design: .rounded).monospacedDigit())
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: title)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(size < 200 ? .caption2 : .caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                }
-            }
-            .padding(.horizontal, size * 0.14)
-        }
-        .frame(width: size, height: size)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            subtitle.isEmpty
-                ? title
-                : title + ", " + subtitle.replacingOccurrences(of: "\n", with: ", ")
-        )
     }
 }
 
@@ -1294,13 +878,6 @@ struct SettingsSheet: View {
     }
 }
 
-struct DayGroup: Identifiable {
-    let day: Date
-    let items: [WearSession]
-    var id: Date { day }
-    var total: Double { items.reduce(0) { $0 + $1.duration } / 3600 }
-}
-
 struct HistoryTab: View {
     @Environment(SyncService.self) private var sync
     let sessions: [WearSession]
@@ -1388,22 +965,6 @@ struct HistoryTab: View {
         .padding([.horizontal, .top], 24)
         .sheet(item: $editing) { SessionEditor(session: $0) }
         .sheet(isPresented: $adding) { SessionEditor(session: nil) }
-    }
-}
-
-struct DurationBar: View {
-    let fraction: Double
-
-    var body: some View {
-        let f = min(max(fraction, 0), 1)
-        Capsule()
-            .fill(.quaternary)
-            .frame(width: 56, height: 5)
-            .overlay(alignment: .leading) {
-                Capsule()
-                    .fill(fraction > 1 ? Color.red : (fraction > 0.85 ? Color.orange : Color.green))
-                    .frame(width: 56 * f)
-            }
     }
 }
 

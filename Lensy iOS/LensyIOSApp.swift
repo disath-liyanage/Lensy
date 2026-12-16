@@ -1,0 +1,43 @@
+import SwiftUI
+import SwiftData
+
+@main
+struct LensyIOSApp: App {
+    let container: ModelContainer
+    @State private var auth = AuthStore()
+    @State private var sync: SyncService
+    @State private var notifier: NotificationService
+
+    init() {
+        let c: ModelContainer
+        do {
+            c = try ModelContainer(for: WearSession.self)
+        } catch {
+            print("CONTAINER ERROR:", error)
+            c = try! ModelContainer(
+                for: WearSession.self,
+                configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            )
+        }
+        container = c
+
+        let s = SyncService(container: c)
+        let n = NotificationService()
+        n.sync = s
+        s.notifier = n
+        SyncService.shared = s
+        s.refreshActive()
+        _sync = State(initialValue: s)
+        _notifier = State(initialValue: n)
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            IOSContentView()
+                .environment(auth)
+                .environment(sync)
+                .environment(notifier)
+        }
+        .modelContainer(container)
+    }
+}

@@ -1,0 +1,137 @@
+import SwiftUI
+import Charts
+
+struct IOSReportsTab: View {
+    @Environment(SyncService.self) private var sync
+    @AppStorage("maxDaysPerWeek") private var maxDays = 6
+
+    let sessions: [WearSession]
+    let limit: Int
+    let onRequestSignOut: () -> Void
+
+    @State private var period: Period = .week
+    @State private var anchor = Date.now
+    @State private var selectedDay: Date?
+
+    var body: some View {
+        let cal = mondayCalendar
+        let iv = interval(period, anchor: anchor) ?? DateInterval(start: .now, duration: 86400)
+        let days = dayTotals(sessions, in: iv)
+        let total = days.reduce(0) { $0 + $1.hours }
+        let worn = days.filter { $0.hours >= 1.0 / 60 }
+        let inRange = sessions.filter { $0.endedAt != nil && iv.contains($0.startedAt) }
+        let longest = inRange.map(\.duration).max() ?? 0
+        let over = inRange.filter { $0.duration > Double(limit) * 3600 }.count
+        let avg = worn.isEmpty ? 0 : total / Double(worn.count)
+        let peak = (days.map(\.hours).max() ?? 0) + 1
+        let tooManyDays = period == .week && worn.count >= maxDays
+        let selected = selectedDay.flatMap { sel in
+            days.first { cal.isDate($0.day, inSameDayAs: sel) }
+        }
+
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    IOSPeriodControls(period: $period, anchor: $anchor, options: [.week, .month])
+
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2),
+                        spacing: 10
+                    ) {
+                        StatTile(title: "Total worn", target: total, icon: "clock") { hm($0) }
+                        StatTile(
+                            title: "Days worn",
+                            target: Double(worn.count),
+                            icon: "calendar",
+                            tint: tooManyDays ? .orange : .primary
+                        ) { "\(Int($0.rounded())) of \(days.count)" }
+                        StatTile(title: "Avg per day worn", target: avg, icon: "chart.bar") { hm($0) }
+                        StatTile(title: "Longest session", target: longest / 3600, icon: "hourglass") { hm($0) }
+                        StatTile(title: "Sessions", target: Double(inRange.count), icon: "number") {
+                            "\(Int($0.rounded()))"
+                        }
+                        StatTile(
+                            title: "Over \(limit)h limit",
+                            target: Double(over),
+                            icon: "exclamationmark.triangle",
+                            tint: over > 0 ? .orange : .primary
+                        ) { "\(Int($0.rounded()))" }
+                    }
+
+                    Text("Hours worn per day")
+                        .font(.headline)
+
+                    Chart {
+                        ForEach(days) { t in
+                            BarMark(
+                                x: .value("Day", t.day, unit: .day),
+                                y: .value("Hours", t.hours)
+                            )
+                            .foregroundStyle(t.hours > Double(limit) ? Color.red : Color.accentColor)
+                            .opacity(selected == nil || selected?.day == t.day ? 1 : 0.45)
+                        }
+                        RuleMark(y: .value("Limit", limit))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
+                            .foregroundStyle(.secondary)
+                            .annotation(position: .top, alignment: .trailing) {
+                                Text("limit \(limit)h")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        if let s = selected {
+                            RuleMark(x: .value("Selected", s.day, unit: .day))
+                                .foregroundStyle(.secondary.opacity(0.35))
+                                .annotation(
+                                    position: .top,
+                                    spacing: 4,
+                                    overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+                                ) {
+                                    VStack(spacing: 2) {
+                                        Text(s.day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                        Text(hm(s.hours))
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                    .padding(6)
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                                }
+                        }
+                    }
+                    .chartXSelection(value: $selectedDay)
+                    .chartXScale(domain: iv.start...iv.end)
+                    .chartYScale(domain: 0...max(Double(limit) + 2, peak))
+                    .chartXAxis {
+                        AxisMarks(values: .stride(by: .day, count: period == .week ? 1 : 5)) { _ in
+                            AxisGridLine()
+                            AxisValueLabel(
+                                format: period == .week
+                                    ? .dateTime.weekday(.abbreviated)
+                                    : .dateTime.day()
+                            )
+                        }
+                    }
+                    .frame(height: 240)
+                    .overlay {
+                        if total == 0 {
+                            Text("No wear recorded in this period")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .refreshable {
+                await sync.sync(force: true)
+            }
+            .navigationTitle("Reports")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    IOSAccountMenu(onRequestSignOut: onRequestSignOut)
+                }
+            }
+        }
+    }
+}
