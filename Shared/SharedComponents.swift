@@ -275,31 +275,32 @@ struct RingView: View {
     var size: CGFloat = 260
 
     var body: some View {
+        let s = max(size.isFinite ? size : 0, 1)
         ZStack {
-            Circle().stroke(.quaternary, lineWidth: size * 0.06)
+            Circle().stroke(.quaternary, lineWidth: s * 0.06)
             Circle()
                 .trim(from: 0, to: min(max(progress, 0), 1))
-                .stroke(color, style: StrokeStyle(lineWidth: size * 0.06, lineCap: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: s * 0.06, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.snappy, value: progress)
             VStack(spacing: 4) {
                 Text(title)
-                    .font(.system(size: size * 0.146, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: s * 0.146, weight: .semibold, design: .rounded).monospacedDigit())
                     .contentTransition(.numericText())
                     .animation(.snappy, value: title)
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                 if !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(size < 200 ? .caption2 : .caption)
+                        .font(s < 200 ? .caption2 : .caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                 }
             }
-            .padding(.horizontal, size * 0.14)
+            .padding(.horizontal, s * 0.14)
         }
-        .frame(width: size, height: size)
+        .frame(width: s, height: s)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             subtitle.isEmpty

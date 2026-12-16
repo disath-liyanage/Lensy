@@ -146,10 +146,7 @@ struct IOSHistoryTab: View {
                         VStack(spacing: 4) {
                             Text(hm(total))
                                 .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
-                            (Text("\(visible.count)").fontWeight(.bold).foregroundStyle(.primary)
-                            + Text(" \(visible.count == 1 ? "Session" : "Sessions") · ")
-                            + Text(hm(avg)).fontWeight(.bold).foregroundStyle(.primary)
-                            + Text(" Avg per Day worn"))
+                            Text("\(Text("\(visible.count)").fontWeight(.bold).foregroundStyle(.primary)) \(visible.count == 1 ? "Session" : "Sessions") · \(Text(hm(avg)).fontWeight(.bold).foregroundStyle(.primary)) Avg per Day worn")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)

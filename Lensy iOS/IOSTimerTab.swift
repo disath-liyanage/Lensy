@@ -24,7 +24,7 @@ struct IOSTimerTab: View {
     }
 
     private func ringSize(_ geo: GeometryProxy) -> CGFloat {
-        min(geo.size.width - 40, geo.size.height * 0.46, 360)
+        max(min(geo.size.width - 40, geo.size.height * 0.46, 360), 120)
     }
 
     private func timesCapsule(_ start: Date) -> some View {
