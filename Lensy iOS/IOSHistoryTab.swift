@@ -4,27 +4,56 @@ struct IOSPeriodControls: View {
     @Binding var period: Period
     @Binding var anchor: Date
     let options: [Period]
+    var oldestDate: Date? = nil
+    @Namespace private var pillNS
+
+    private func canGoBack(_ iv: DateInterval?) -> Bool {
+        guard let iv, let oldest = oldestDate else { return false }
+        return iv.start > oldest
+    }
 
     var body: some View {
         let iv = interval(period, anchor: anchor)
         VStack(spacing: 10) {
-            Picker("Period", selection: $period) {
+            HStack(spacing: 2) {
                 ForEach(options, id: \.self) { p in
-                    Text(p.rawValue).tag(p)
+                    let selected = p == period
+                    Button {
+                        withAnimation(.snappy(duration: 0.25)) { period = p }
+                    } label: {
+                        Text(p.rawValue)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background {
+                                if selected {
+                                    Capsule()
+                                        .fill(Color.primary.opacity(0.14))
+                                        .matchedGeometryEffect(id: "periodPill", in: pillNS)
+                                }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .pickerStyle(.segmented)
+            .padding(3)
+            .glassEffect(.regular, in: .capsule)
 
             if period != .all {
                 HStack {
                     Button {
-                        anchor = shifted(period, anchor: anchor, by: -1)
+                        withAnimation(.snappy) {
+                            anchor = shifted(period, anchor: anchor, by: -1)
+                        }
                     } label: {
                         Image(systemName: "chevron.left")
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
+                    .disabled(!canGoBack(iv))
 
                     Spacer()
 
@@ -34,7 +63,9 @@ struct IOSPeriodControls: View {
                     Spacer()
 
                     Button {
-                        anchor = shifted(period, anchor: anchor, by: 1)
+                        withAnimation(.snappy) {
+                            anchor = shifted(period, anchor: anchor, by: 1)
+                        }
                     } label: {
                         Image(systemName: "chevron.right")
                             .frame(width: 44, height: 44)
@@ -59,7 +90,30 @@ struct IOSHistoryTab: View {
     @State private var period: Period = .week
     @State private var anchor = Date.now
     @State private var editing: WearSession?
+    @State private var deleting: WearSession?
     @State private var adding = false
+
+    private var oldestDate: Date? {
+        sessions.map(\.startedAt).min()
+    }
+
+    private func handlePeriodSwipe(_ value: DragGesture.Value, currentInterval: DateInterval?) {
+        guard period != .all, let iv = currentInterval else { return }
+        let dx = value.translation.width
+        let dy = value.translation.height
+        guard abs(dx) > 45, abs(dx) > abs(dy) * 1.3 else { return }
+        if dx > 0 {
+            if let oldest = oldestDate, iv.start > oldest {
+                withAnimation(.snappy) {
+                    anchor = shifted(period, anchor: anchor, by: -1)
+                }
+            }
+        } else if !iv.contains(.now) {
+            withAnimation(.snappy) {
+                anchor = shifted(period, anchor: anchor, by: 1)
+            }
+        }
+    }
 
     private func dayTitle(_ d: Date) -> String {
         let cal = mondayCalendar
@@ -81,31 +135,62 @@ struct IOSHistoryTab: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 18) {
-                        IOSPeriodControls(period: $period, anchor: $anchor, options: Period.allCases)
+                    VStack(spacing: 18) {
+                        IOSPeriodControls(
+                            period: $period,
+                            anchor: $anchor,
+                            options: Period.allCases,
+                            oldestDate: oldestDate
+                        )
 
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(spacing: 4) {
                             Text(hm(total))
                                 .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
-                            Text("\(visible.count) \(visible.count == 1 ? "session" : "sessions") · \(hm(avg)) avg per day worn")
+                            (Text("\(visible.count)").fontWeight(.bold).foregroundStyle(.primary)
+                            + Text(" \(visible.count == 1 ? "Session" : "Sessions") · ")
+                            + Text(hm(avg)).fontWeight(.bold).foregroundStyle(.primary)
+                            + Text(" Avg per Day worn"))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
                         }
+                        .frame(maxWidth: .infinity)
                     }
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 25)
+                            .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
+                    )
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
                 if visible.isEmpty {
-                    ContentUnavailableView {
-                        Label("No sessions", systemImage: "eye")
-                    } description: {
-                        Text("Nothing recorded in this period.")
-                    } actions: {
-                        Button("Add a session") { adding = true }
-                            .buttonStyle(.borderedProminent)
+                    VStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "eye.slash")
+                            Text("No sessions")
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                        Button {
+                            adding = true
+                        } label: {
+                            Label("Add session", systemImage: "plus")
+                                .font(.footnote.weight(.medium))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .clipShape(Capsule())
                     }
+                    .frame(maxWidth: .infinity, minHeight: 360)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 25)
+                            .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
+                    )
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 } else {
@@ -116,9 +201,9 @@ struct IOSHistoryTab: View {
                                     IOSHistoryRow(session: s, limit: limit)
                                 }
                                 .buttonStyle(.plain)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
-                                        sync.delete(s)
+                                        deleting = s
                                     } label: {
                                         Label("Delete", systemImage: "trash")
                                     }
@@ -137,11 +222,36 @@ struct IOSHistoryTab: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .textCase(nil)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 25)
+                                    .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
+                            )
                         }
+                    }
+
+                    if period != .all {
+                        Color.clear
+                            .frame(maxWidth: .infinity, minHeight: 360)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 25)
+                                    .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
+                            )
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     }
                 }
             }
             .listStyle(.plain)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 35)
+                    .onEnded { value in
+                        if value.translation.width > 50 {
+                            handlePeriodSwipe(value, currentInterval: iv)
+                        }
+                    }
+            )
             .refreshable { await sync.sync(force: true) }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.inline)
@@ -156,6 +266,24 @@ struct IOSHistoryTab: View {
             }
             .sheet(item: $editing) { IOSSessionEditor(session: $0) }
             .sheet(isPresented: $adding) { IOSSessionEditor(session: nil) }
+            .alert(
+                "Delete session?",
+                isPresented: Binding(
+                    get: { deleting != nil },
+                    set: { if !$0 { deleting = nil } }
+                ),
+                presenting: deleting
+            ) { session in
+                Button("Delete", role: .destructive) {
+                    sync.delete(session)
+                    deleting = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    deleting = nil
+                }
+            } message: { session in
+                Text("Remove the \(hm(session.duration / 3600)) session from \(timeRange(session))?")
+            }
         }
     }
 }

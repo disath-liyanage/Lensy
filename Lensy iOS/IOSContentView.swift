@@ -14,6 +14,7 @@ struct IOSContentView: View {
     @AppStorage("wearLimitHours") private var limit = 14
     @State private var tab: MainTab = .timer
     @State private var confirmSignOut = false
+    @State private var hasUnsyncedOnSignOut = false
 
     private var sessions: [WearSession] { all.filter { $0.deletedAt == nil } }
 
@@ -110,17 +111,20 @@ struct IOSContentView: View {
         )) {
             IOSWornTimeSheet()
         }
-        .confirmationDialog(
-            "Some records haven't synced",
-            isPresented: $confirmSignOut,
-            titleVisibility: .visible
+        .alert(
+            hasUnsyncedOnSignOut ? "Some records haven't synced" : "Sign out?",
+            isPresented: $confirmSignOut
         ) {
-            Button("Sign out and discard them", role: .destructive) {
+            Button(hasUnsyncedOnSignOut ? "Sign out and discard them" : "Sign out", role: .destructive) {
                 Task { await finishSignOut() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("They only exist on this device. Check your connection and try again, or sign out and lose them.")
+            Text(
+                hasUnsyncedOnSignOut
+                    ? "They only exist on this device. Check your connection and try again, or sign out and lose them."
+                    : "Are you sure you want to sign out of Lensy on this device?"
+            )
         }
     }
 
@@ -137,18 +141,15 @@ struct IOSContentView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
             .glassEffect(.regular, in: .capsule)
-            .padding(.bottom, 8)
+            .padding(.bottom, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
     private func requestSignOut() async {
         await sync.sync(force: true)
-        if sync.unsyncedCount() > 0 {
-            confirmSignOut = true
-        } else {
-            await finishSignOut()
-        }
+        hasUnsyncedOnSignOut = sync.unsyncedCount() > 0
+        confirmSignOut = true
     }
 
     private func finishSignOut() async {
@@ -164,22 +165,37 @@ struct IOSAccountMenu: View {
     @Environment(NotificationService.self) private var notifier
     let onRequestSignOut: () -> Void
 
+    private var syncLabel: (text: String, icon: String) {
+        switch sync.state {
+        case .idle:
+            return ("Not synced yet", "icloud")
+        case .syncing:
+            return ("Syncing...", "arrow.triangle.2.circlepath.icloud")
+        case .synced(let date):
+            return ("Synced " + date.formatted(date: .omitted, time: .shortened), "checkmark.icloud")
+        case .failed(let message):
+            return (message, "exclamationmark.icloud")
+        }
+    }
+
     var body: some View {
         Menu {
             if let email = auth.email { Text(email) }
+            Button {
+                Task { await sync.sync(force: true) }
+            } label: {
+                Label(syncLabel.text, systemImage: syncLabel.icon)
+            }
             Divider()
             Button {
                 notifier.openSettings()
             } label: {
                 Label("Settings", systemImage: "gearshape")
             }
-            Button {
-                Task { await sync.sync(force: true) }
-            } label: {
-                Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
-            }
             Divider()
-            Button("Sign out", role: .destructive, action: onRequestSignOut)
+            Button(role: .destructive, action: onRequestSignOut) {
+                Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+            }
         } label: {
             Image(systemName: "person.crop.circle")
         }

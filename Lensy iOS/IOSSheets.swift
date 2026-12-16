@@ -223,8 +223,11 @@ struct IOSStartTimeSheet: View {
             VStack(alignment: .leading, spacing: 20) {
                 DatePicker("Put on at", selection: $start, in: ...Date.now)
                     .datePickerStyle(.compact)
-                    .padding()
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(16)
+                    .background(
+                        Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
 
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
@@ -232,14 +235,22 @@ struct IOSStartTimeSheet: View {
                 ) {
                     ForEach(nudges, id: \.self) { m in
                         Button { nudge(m) } label: {
-                            Text(label(m)).frame(maxWidth: .infinity)
+                            Text(label(m))
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(
+                                    Color(uiColor: .secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                )
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.plain)
                         .disabled(m > 0 && start.addingTimeInterval(Double(m) * 60) > Date.now)
+                        .opacity(m > 0 && start.addingTimeInterval(Double(m) * 60) > Date.now ? 0.4 : 1)
                     }
                 }
 
-                PreviewStatCard {
+                HStack(spacing: 0) {
                     let limitSecs = Double(limit) * 3600
                     let wornSecs = Date.now.timeIntervalSince(start)
                     let removeAt = start.addingTimeInterval(limitSecs)
@@ -264,10 +275,16 @@ struct IOSStartTimeSheet: View {
                         sub: removeAt.formatted(.dateTime.month(.abbreviated).day())
                     )
                 }
+                .padding(16)
+                .background(
+                    Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
 
                 Spacer()
             }
             .padding(20)
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -286,6 +303,7 @@ struct IOSStartTimeSheet: View {
         .sensoryFeedback(.selection, trigger: start)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+        .presentationBackground(Color(uiColor: .systemGroupedBackground))
     }
 }
 
@@ -372,6 +390,9 @@ struct IOSSessionEditor: View {
                 }
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Color(uiColor: .systemGroupedBackground))
     }
 }
 
@@ -386,6 +407,14 @@ struct IOSSettingsSheet: View {
     @AppStorage("removeReminder") private var removeOn = true
     @AppStorage("putOnMinutes") private var putOnMinutes = 480
     @AppStorage("snoozeMinutes") private var snooze = 15
+    @AppStorage("appTheme") private var themeRaw = AppTheme.system.rawValue
+
+    private var themeBinding: Binding<AppTheme> {
+        Binding(
+            get: { AppTheme(rawValue: themeRaw) ?? .system },
+            set: { themeRaw = $0.rawValue }
+        )
+    }
 
     private var putOnTime: Binding<Date> {
         Binding(
@@ -411,6 +440,38 @@ struct IOSSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Appearance") {
+                    HStack(spacing: 6) {
+                        ForEach(AppTheme.allCases, id: \.self) { theme in
+                            let selected = (AppTheme(rawValue: themeRaw) ?? .system) == theme
+                            Button {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    themeRaw = theme.rawValue
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: theme.icon)
+                                        .font(.caption.weight(.semibold))
+                                    Text(theme.rawValue)
+                                        .font(.subheadline.weight(.medium))
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                                .background(
+                                    selected ? Color.primary.opacity(0.12) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(3)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                }
+
                 Section("Wear") {
                     Stepper("Wear time: \(limit) hours", value: $limit, in: 4...20)
                     Stepper("Max days per week: \(maxDays)", value: $maxDays, in: 1...7)
@@ -440,8 +501,41 @@ struct IOSSettingsSheet: View {
                 }
 
                 Section("Sync") {
-                    SyncStatusView()
-                    Button("Sync now") { Task { await sync.sync(force: true) } }
+                    HStack(spacing: 10) {
+                        switch sync.state {
+                        case .idle:
+                            Image(systemName: "icloud")
+                                .foregroundStyle(.secondary)
+                            Text("Not synced yet")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        case .syncing:
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Syncing...")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        case .synced(let date):
+                            Image(systemName: "checkmark.icloud.fill")
+                                .foregroundStyle(.green)
+                            Text(date.formatted(date: .omitted, time: .shortened))
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        case .failed(let message):
+                            Image(systemName: "exclamationmark.icloud.fill")
+                                .foregroundStyle(.orange)
+                            Text(message)
+                                .font(.subheadline)
+                                .foregroundStyle(.orange)
+                        }
+
+                        Spacer()
+
+                        Button("Sync now") {
+                            Task { await sync.sync(force: true) }
+                        }
+                        .disabled(sync.state == .syncing)
+                    }
                 }
 
                 #if DEBUG

@@ -153,19 +153,27 @@ struct DayDot: View {
     let future: Bool
     let label: String
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
 
     var body: some View {
+        let isDark = colorScheme == .dark
         ZStack {
             if today {
-                Circle().fill(Color.accentColor.opacity(0.18))
-                Circle().strokeBorder(Color.accentColor, lineWidth: 2)
+                Circle()
+                    .fill(Color.accentColor.opacity(isDark ? 0.32 : 0.18))
+                Circle()
+                    .strokeBorder(
+                        isDark ? Color.white.opacity(0.9) : Color.accentColor,
+                        lineWidth: isDark ? 2.5 : 2
+                    )
+                    .shadow(color: Color.accentColor.opacity(isDark ? 0.6 : 0.2), radius: isDark ? 4 : 1)
             }
             Circle()
-                .fill(worn ? Color.green : (today ? Color.accentColor : Color.clear))
+                .fill(worn ? Color.green : (today ? (isDark ? Color.white : Color.accentColor) : Color.clear))
                 .overlay(
                     Circle().strokeBorder(
-                        Color.primary.opacity(future ? 0.12 : 0.28),
+                        Color.primary.opacity(future ? 0.16 : 0.34),
                         lineWidth: (worn || today) ? 0 : 1
                     )
                 )

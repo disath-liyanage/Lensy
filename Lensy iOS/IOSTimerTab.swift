@@ -170,9 +170,11 @@ struct IOSTimerTab: View {
             .sheet(isPresented: $adjusting) {
                 IOSAdjustStartSheet(initial: sync.activeStartedAt ?? .now)
             }
-            .confirmationDialog("Stop timer?", isPresented: $confirmStop, titleVisibility: .visible) {
+            .alert("Stop timer?", isPresented: $confirmStop) {
                 Button("Stop", role: .destructive) { sync.stop() }
                 Button("Keep going", role: .cancel) {}
+            } message: {
+                Text("This will end your current wear session.")
             }
             .alert(
                 "Take a rest day?",
@@ -191,6 +193,7 @@ struct IOSTimerTab: View {
 }
 
 struct IOSWeekStrip: View {
+    @Environment(\.colorScheme) private var colorScheme
     let sessions: [WearSession]
     let maxDays: Int
     let now: Date
@@ -210,7 +213,7 @@ struct IOSWeekStrip: View {
                 Text("\(count) of \(maxDays) days")
                     .font(.headline)
                     .foregroundStyle(atLimit ? Color.orange : Color.primary)
-                Text("this week")
+                Text("This Week")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -235,7 +238,7 @@ struct IOSWeekStrip: View {
 
                         ZStack {
                             Circle()
-                                .fill(isWorn ? Color.accentColor : Color.primary.opacity(isFuture ? 0.04 : 0.1))
+                                .fill(isWorn ? Color.accentColor : Color.primary.opacity(isFuture ? (colorScheme == .dark ? 0.08 : 0.04) : (colorScheme == .dark ? 0.16 : 0.1)))
                             if isWorn {
                                 Image(systemName: "checkmark")
                                     .font(.caption.weight(.bold))
@@ -249,7 +252,14 @@ struct IOSWeekStrip: View {
                     .background {
                         if isToday {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.primary.opacity(0.08))
+                                .fill(Color.accentColor.opacity(colorScheme == .dark ? 0.24 : 0.12))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .strokeBorder(
+                                            Color.accentColor.opacity(colorScheme == .dark ? 0.7 : 0.35),
+                                            lineWidth: colorScheme == .dark ? 1.5 : 1
+                                        )
+                                )
                         }
                     }
                     .accessibilityElement(children: .combine)

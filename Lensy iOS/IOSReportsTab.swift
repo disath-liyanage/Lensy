@@ -35,6 +35,27 @@ struct IOSReportsTab: View {
     @State private var anchor = Date.now
     @State private var selectedDay: Date?
 
+    private var oldestDate: Date? {
+        sessions.map(\.startedAt).min()
+    }
+
+    private func handlePeriodSwipe(_ value: DragGesture.Value, currentInterval: DateInterval) {
+        let dx = value.translation.width
+        let dy = value.translation.height
+        guard abs(dx) > 45, abs(dx) > abs(dy) * 1.3 else { return }
+        if dx > 0 {
+            if let oldest = oldestDate, currentInterval.start > oldest {
+                withAnimation(.snappy) {
+                    anchor = shifted(period, anchor: anchor, by: -1)
+                }
+            }
+        } else if !currentInterval.contains(.now) {
+            withAnimation(.snappy) {
+                anchor = shifted(period, anchor: anchor, by: 1)
+            }
+        }
+    }
+
     var body: some View {
         let cal = mondayCalendar
         let iv = interval(period, anchor: anchor) ?? DateInterval(start: .now, duration: 86400)
@@ -54,7 +75,12 @@ struct IOSReportsTab: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    IOSPeriodControls(period: $period, anchor: $anchor, options: [.week, .month])
+                    IOSPeriodControls(
+                        period: $period,
+                        anchor: $anchor,
+                        options: [.week, .month],
+                        oldestDate: oldestDate
+                    )
 
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
                         GridRow {
@@ -86,6 +112,11 @@ struct IOSReportsTab: View {
                     .background(
                         Color(uiColor: .secondarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .gesture(
+                        DragGesture(minimumDistance: 30)
+                            .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
                     )
 
                     VStack(alignment: .leading, spacing: 12) {
