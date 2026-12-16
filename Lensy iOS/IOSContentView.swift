@@ -160,6 +160,7 @@ struct IOSContentView: View {
 
 struct IOSAccountMenu: View {
     @Environment(AuthStore.self) private var auth
+    @Environment(SyncService.self) private var sync
     @Environment(NotificationService.self) private var notifier
     let onRequestSignOut: () -> Void
 
@@ -171,6 +172,11 @@ struct IOSAccountMenu: View {
                 notifier.openSettings()
             } label: {
                 Label("Settings", systemImage: "gearshape")
+            }
+            Button {
+                Task { await sync.sync(force: true) }
+            } label: {
+                Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
             }
             Divider()
             Button("Sign out", role: .destructive, action: onRequestSignOut)

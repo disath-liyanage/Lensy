@@ -439,6 +439,11 @@ struct IOSSettingsSheet: View {
                     }
                 }
 
+                Section("Sync") {
+                    SyncStatusView()
+                    Button("Sync now") { Task { await sync.sync(force: true) } }
+                }
+
                 #if DEBUG
                 Section {
                     Button("Test put-on reminder") { notifier.sendTest(category: "puton") }

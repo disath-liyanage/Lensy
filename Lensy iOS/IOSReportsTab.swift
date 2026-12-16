@@ -1,5 +1,27 @@
 import SwiftUI
 import Charts
+import UIKit
+
+struct IOSMetric: View {
+    let title: String
+    let value: String
+    let icon: String
+    var tint: Color = .primary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: icon)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title2.weight(.semibold).monospacedDigit())
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 
 struct IOSReportsTab: View {
     @Environment(SyncService.self) private var sync
@@ -34,95 +56,112 @@ struct IOSReportsTab: View {
                 VStack(alignment: .leading, spacing: 18) {
                     IOSPeriodControls(period: $period, anchor: $anchor, options: [.week, .month])
 
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2),
-                        spacing: 10
-                    ) {
-                        StatTile(title: "Total worn", target: total, icon: "clock") { hm($0) }
-                        StatTile(
-                            title: "Days worn",
-                            target: Double(worn.count),
-                            icon: "calendar",
-                            tint: tooManyDays ? .orange : .primary
-                        ) { "\(Int($0.rounded())) of \(days.count)" }
-                        StatTile(title: "Avg per day worn", target: avg, icon: "chart.bar") { hm($0) }
-                        StatTile(title: "Longest session", target: longest / 3600, icon: "hourglass") { hm($0) }
-                        StatTile(title: "Sessions", target: Double(inRange.count), icon: "number") {
-                            "\(Int($0.rounded()))"
-                        }
-                        StatTile(
-                            title: "Over \(limit)h limit",
-                            target: Double(over),
-                            icon: "exclamationmark.triangle",
-                            tint: over > 0 ? .orange : .primary
-                        ) { "\(Int($0.rounded()))" }
-                    }
-
-                    Text("Hours worn per day")
-                        .font(.headline)
-
-                    Chart {
-                        ForEach(days) { t in
-                            BarMark(
-                                x: .value("Day", t.day, unit: .day),
-                                y: .value("Hours", t.hours)
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
+                        GridRow {
+                            IOSMetric(title: "Total worn", value: hm(total), icon: "clock")
+                            IOSMetric(
+                                title: "Days worn",
+                                value: "\(worn.count) of \(days.count)",
+                                icon: "calendar",
+                                tint: tooManyDays ? .orange : .primary
                             )
-                            .foregroundStyle(t.hours > Double(limit) ? Color.red : Color.accentColor)
-                            .opacity(selected == nil || selected?.day == t.day ? 1 : 0.45)
                         }
-                        RuleMark(y: .value("Limit", limit))
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
-                            .foregroundStyle(.secondary)
-                            .annotation(position: .top, alignment: .trailing) {
-                                Text("limit \(limit)h")
-                                    .font(.caption2)
+                        Divider().gridCellColumns(2)
+                        GridRow {
+                            IOSMetric(title: "Avg per day", value: hm(avg), icon: "chart.bar")
+                            IOSMetric(title: "Longest", value: hm(longest / 3600), icon: "hourglass")
+                        }
+                        Divider().gridCellColumns(2)
+                        GridRow {
+                            IOSMetric(title: "Sessions", value: "\(inRange.count)", icon: "number")
+                            IOSMetric(
+                                title: "Over \(limit)h",
+                                value: "\(over)",
+                                icon: "exclamationmark.triangle",
+                                tint: over > 0 ? .orange : .primary
+                            )
+                        }
+                    }
+                    .padding(16)
+                    .background(
+                        Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    )
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Hours worn per day")
+                            .font(.headline)
+
+                        Chart {
+                            ForEach(days) { t in
+                                BarMark(
+                                    x: .value("Day", t.day, unit: .day),
+                                    y: .value("Hours", t.hours)
+                                )
+                                .cornerRadius(4)
+                                .foregroundStyle(t.hours > Double(limit) ? Color.red : Color.accentColor)
+                                .opacity(selected == nil || selected?.day == t.day ? 1 : 0.45)
+                            }
+                            RuleMark(y: .value("Limit", limit))
+                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4]))
+                                .foregroundStyle(.secondary)
+                                .annotation(position: .top, alignment: .trailing) {
+                                    Text("limit \(limit)h")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            if let s = selected {
+                                RuleMark(x: .value("Selected", s.day, unit: .day))
+                                    .foregroundStyle(.secondary.opacity(0.35))
+                                    .annotation(
+                                        position: .top,
+                                        spacing: 4,
+                                        overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+                                    ) {
+                                        VStack(spacing: 2) {
+                                            Text(s.day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                            Text(hm(s.hours))
+                                                .font(.caption.weight(.semibold))
+                                        }
+                                        .padding(6)
+                                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                                    }
+                            }
+                        }
+                        .chartXSelection(value: $selectedDay)
+                        .sensoryFeedback(.selection, trigger: selected?.day)
+                        .chartXScale(domain: iv.start...iv.end)
+                        .chartYScale(domain: 0...max(Double(limit) + 2, peak))
+                        .chartXAxis {
+                            AxisMarks(values: .stride(by: .day, count: period == .week ? 1 : 5)) { _ in
+                                AxisGridLine()
+                                AxisValueLabel(
+                                    format: period == .week
+                                        ? .dateTime.weekday(.abbreviated)
+                                        : .dateTime.day()
+                                )
+                            }
+                        }
+                        .frame(height: 240)
+                        .overlay {
+                            if total == 0 {
+                                Text("No wear recorded in this period")
                                     .foregroundStyle(.secondary)
                             }
-                        if let s = selected {
-                            RuleMark(x: .value("Selected", s.day, unit: .day))
-                                .foregroundStyle(.secondary.opacity(0.35))
-                                .annotation(
-                                    position: .top,
-                                    spacing: 4,
-                                    overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
-                                ) {
-                                    VStack(spacing: 2) {
-                                        Text(s.day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                        Text(hm(s.hours))
-                                            .font(.caption.weight(.semibold))
-                                    }
-                                    .padding(6)
-                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                                }
                         }
                     }
-                    .chartXSelection(value: $selectedDay)
-                    .sensoryFeedback(.selection, trigger: selected?.day)
-                    .chartXScale(domain: iv.start...iv.end)
-                    .chartYScale(domain: 0...max(Double(limit) + 2, peak))
-                    .chartXAxis {
-                        AxisMarks(values: .stride(by: .day, count: period == .week ? 1 : 5)) { _ in
-                            AxisGridLine()
-                            AxisValueLabel(
-                                format: period == .week
-                                    ? .dateTime.weekday(.abbreviated)
-                                    : .dateTime.day()
-                            )
-                        }
-                    }
-                    .frame(height: 240)
-                    .overlay {
-                        if total == 0 {
-                            Text("No wear recorded in this period")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    .padding(16)
+                    .background(
+                        Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    )
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
+            .background(Color(uiColor: .systemGroupedBackground))
             .refreshable {
                 await sync.sync(force: true)
             }

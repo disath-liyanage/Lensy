@@ -61,6 +61,13 @@ struct IOSHistoryTab: View {
     @State private var editing: WearSession?
     @State private var adding = false
 
+    private func dayTitle(_ d: Date) -> String {
+        let cal = mondayCalendar
+        if cal.isDateInToday(d) { return "Today" }
+        if cal.isDateInYesterday(d) { return "Yesterday" }
+        return d.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
+    }
+
     var body: some View {
         let iv = interval(period, anchor: anchor)
         let visible = sessions.filter { iv?.contains($0.startedAt) ?? true }
@@ -74,32 +81,32 @@ struct IOSHistoryTab: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 18) {
                         IOSPeriodControls(period: $period, anchor: $anchor, options: Period.allCases)
 
-                        HStack(spacing: 10) {
-                            StatTile(title: "Total worn", target: total, icon: "clock") { hm($0) }
-                            StatTile(title: "Sessions", target: Double(visible.count), icon: "number") {
-                                "\(Int($0.rounded()))"
-                            }
-                            StatTile(title: "Avg/day", target: avg, icon: "chart.bar") { hm($0) }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(hm(total))
+                                .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
+                            Text("\(visible.count) \(visible.count == 1 ? "session" : "sessions") · \(hm(avg)) avg per day worn")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
+                .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
                 if visible.isEmpty {
-                    Section {
-                        ContentUnavailableView {
-                            Label("No sessions", systemImage: "eye")
-                        } description: {
-                            Text("Nothing recorded in this period.")
-                        } actions: {
-                            Button("Add a session") { adding = true }
-                                .buttonStyle(.borderedProminent)
-                        }
+                    ContentUnavailableView {
+                        Label("No sessions", systemImage: "eye")
+                    } description: {
+                        Text("Nothing recorded in this period.")
+                    } actions: {
+                        Button("Add a session") { adding = true }
+                            .buttonStyle(.borderedProminent)
                     }
+                    .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 } else {
                     ForEach(groups) { g in
@@ -123,15 +130,18 @@ struct IOSHistoryTab: View {
                             }
                         } header: {
                             HStack {
-                                Text(g.day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
+                                Text(dayTitle(g.day))
                                 Spacer()
                                 Text(hm(g.total)).monospacedDigit()
                             }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(nil)
                         }
                     }
                 }
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
             .refreshable { await sync.sync(force: true) }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.inline)
@@ -156,41 +166,47 @@ struct IOSHistoryRow: View {
 
     var body: some View {
         let s = session
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(timeRange(s))
-                    .font(.body.monospacedDigit())
-                if !s.note.isEmpty {
-                    Text(s.note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
+        let cap = Double(limit) * 3600
+        let over = s.duration > cap
+        let running = s.endedAt == nil
 
-            Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(hm(s.duration / 3600))
+                    .font(.title3.weight(.semibold).monospacedDigit())
 
-            if s.endedAt == nil {
-                Text("Running")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.green.opacity(0.18), in: Capsule())
-            } else {
-                if s.duration > Double(limit) * 3600 {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.caption)
+                if running {
+                    Text("Running")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.green)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.green.opacity(0.18), in: Capsule())
+                } else if over {
+                    Text("+\(hm((s.duration - cap) / 3600))")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.orange)
                 }
-                DurationBar(fraction: s.duration / (Double(limit) * 3600))
+
+                Spacer(minLength: 8)
+
+                Text(timeRange(s))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
 
-            Text(hm(s.duration / 3600))
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 56, alignment: .trailing)
+            ProgressView(value: min(s.duration / cap, 1))
+                .tint(over ? Color.orange : (running ? Color.green : Color.accentColor))
+
+            if !s.note.isEmpty {
+                Text(s.note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
     }
 }

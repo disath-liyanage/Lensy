@@ -23,142 +23,143 @@ struct IOSTimerTab: View {
         return days.count >= maxDays ? days.count : nil
     }
 
-    private var statTiles: some View {
-        let cal = mondayCalendar
-        let weekIV = interval(.week, anchor: .now) ?? DateInterval(start: .now, duration: 86400)
-        let days = dayTotals(sessions, in: weekIV)
-        let week = days.reduce(0) { $0 + $1.hours }
-        let worn = days.filter { $0.hours >= 1.0 / 60 }
-        let avg = worn.isEmpty ? 0 : week / Double(worn.count)
-        let today = days.first { cal.isDateInToday($0.day) }?.hours ?? 0
+    private func ringSize(_ geo: GeometryProxy) -> CGFloat {
+        min(geo.size.width - 40, geo.size.height * 0.46, 360)
+    }
 
-        return HStack(spacing: 10) {
-            StatTile(title: "Today", target: today, icon: "sun.max") { hm($0) }
-            StatTile(title: "Week", target: week, icon: "calendar") { hm($0) }
-            StatTile(title: "Avg/day", target: avg, icon: "chart.bar") { hm($0) }
+    private func timesCapsule(_ start: Date) -> some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Put on")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text(whenText(start))
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Divider()
+                .frame(height: 28)
+                .padding(.horizontal, 14)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Remove at")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text(whenText(start.addingTimeInterval(Double(limit) * 3600)))
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                adjusting = true
+            } label: {
+                Image(systemName: "pencil")
+                    .font(.callout)
+                    .foregroundStyle(.primary)
+                    .frame(width: 36, height: 36)
+                    .background(Color.primary.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 8)
+            .accessibilityLabel("Adjust start time")
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        .padding(.vertical, 12)
+        .background(.quaternary.opacity(0.5), in: Capsule())
+    }
+
+    @ViewBuilder
+    private func ring(size: CGFloat) -> some View {
+        VStack(spacing: 22) {
+            if let start = sync.activeStartedAt {
+                LiveRing(start: start, limit: limit, size: size, showRemoveAt: false)
+                timesCapsule(start)
+            } else {
+                RingView(
+                    progress: 0,
+                    color: .secondary,
+                    title: "Lenses out",
+                    subtitle: "Tap Start when you put them in",
+                    size: size
+                )
+            }
+        }
+    }
+
+    private var actionButtons: some View {
+        VStack(spacing: 12) {
+            Button {
+                if running {
+                    confirmStop = true
+                } else if let worn = weeklyWarning() {
+                    restWarning = worn
+                } else {
+                    sync.start()
+                }
+            } label: {
+                Label(
+                    running ? "Stop" : "Start",
+                    systemImage: running ? "stop.fill" : "play.fill"
+                )
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .tint(running ? Color.red : Color.accentColor)
+
+            if !running {
+                Button {
+                    notifier.askWornTime = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock.arrow.circlepath")
+                        Text("Already wearing them?")
+                    }
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 18)
+                    .background(.quaternary.opacity(0.5), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 22) {
-                    if let start = sync.activeStartedAt {
-                        LiveRing(start: start, limit: limit, size: 230, showRemoveAt: false)
-                            .padding(.top, 8)
-
-                        HStack(spacing: 0) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Put on")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                Text(whenText(start))
-                                    .font(.callout.weight(.medium))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Divider()
-                                .frame(height: 28)
-                                .padding(.horizontal, 14)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Remove at")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                Text(whenText(start.addingTimeInterval(Double(limit) * 3600)))
-                                    .font(.callout.weight(.medium))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Button {
-                                adjusting = true
-                            } label: {
-                                Image(systemName: "pencil")
-                                    .font(.callout)
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 36, height: 36)
-                                    .background(Color.primary.opacity(0.08), in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.leading, 8)
-                            .accessibilityLabel("Adjust start time")
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                            IOSWeekStrip(sessions: sessions, maxDays: maxDays, now: ctx.date)
                         }
-                        .padding(.leading, 20)
-                        .padding(.trailing, 12)
-                        .padding(.vertical, 12)
-                        .background(.quaternary.opacity(0.5), in: Capsule())
-                    } else {
-                        RingView(
-                            progress: 0,
-                            color: .secondary,
-                            title: "Lenses out",
-                            subtitle: "Tap Start when you put them in",
-                            size: 230
-                        )
-                        .padding(.top, 8)
+
+                        Spacer(minLength: 20)
+                        ring(size: ringSize(geo))
+                        Spacer(minLength: 20)
+
+                        actionButtons
                     }
-
-                    VStack(spacing: 12) {
-                        Button {
-                            if running {
-                                confirmStop = true
-                            } else if let worn = weeklyWarning() {
-                                restWarning = worn
-                            } else {
-                                sync.start()
-                            }
-                        } label: {
-                            Label(
-                                running ? "Stop" : "Start",
-                                systemImage: running ? "stop.fill" : "play.fill"
-                            )
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 36)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .tint(running ? Color.red : Color.accentColor)
-
-                        if !running {
-                            Button {
-                                notifier.askWornTime = true
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "clock.arrow.circlepath")
-                                    Text("Already wearing them?")
-                                }
-                                .font(.callout.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.vertical, 10)
-                                .padding(.horizontal, 18)
-                                .background(.quaternary.opacity(0.5), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    TimelineView(.periodic(from: .now, by: 30)) { _ in
-                        VStack(spacing: 16) {
-                            WeekLine(sessions: sessions, maxDays: maxDays, stacked: true)
-                            statTiles
-                        }
-                    }
-
-                    SyncStatusView()
-                        .padding(.top, 4)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 16)
+                    .frame(minHeight: geo.size.height)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-            }
-            .refreshable {
-                await sync.sync(force: true)
+                .scrollBounceBehavior(.basedOnSize)
+                .refreshable { await sync.sync(force: true) }
             }
             .animation(.snappy, value: running)
+            .sensoryFeedback(.impact(weight: .medium), trigger: running)
             .navigationTitle("Lensy")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -169,7 +170,6 @@ struct IOSTimerTab: View {
             .sheet(isPresented: $adjusting) {
                 IOSAdjustStartSheet(initial: sync.activeStartedAt ?? .now)
             }
-            .sensoryFeedback(.impact(weight: .medium), trigger: running)
             .confirmationDialog("Stop timer?", isPresented: $confirmStop, titleVisibility: .visible) {
                 Button("Stop", role: .destructive) { sync.stop() }
                 Button("Keep going", role: .cancel) {}
@@ -185,6 +185,75 @@ struct IOSTimerTab: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("You've already worn your lenses on \(restWarning ?? maxDays) of 7 days this week, and your limit is \(maxDays). A rest day helps keep your eyes healthy.")
+            }
+        }
+    }
+}
+
+struct IOSWeekStrip: View {
+    let sessions: [WearSession]
+    let maxDays: Int
+    let now: Date
+
+    var body: some View {
+        let cal = mondayCalendar
+        let week = interval(.week, anchor: now) ?? DateInterval(start: now, duration: 7 * 86400)
+        let worn = wornDays(sessions, in: week)
+        let today = cal.startOfDay(for: now)
+        let first = cal.startOfDay(for: week.start)
+        let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: first) }
+        let count = worn.count
+        let atLimit = count >= maxDays
+
+        VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(count) of \(maxDays) days")
+                    .font(.headline)
+                    .foregroundStyle(atLimit ? Color.orange : Color.primary)
+                Text("this week")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if atLimit {
+                    Label("Rest day due", systemImage: "moon.zzz.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            HStack(spacing: 0) {
+                ForEach(days, id: \.self) { d in
+                    let isToday = d == today
+                    let isFuture = d > today
+                    let isWorn = worn.contains(d)
+
+                    VStack(spacing: 8) {
+                        Text(d.formatted(.dateTime.weekday(.abbreviated)))
+                            .font(.caption2.weight(isToday ? .bold : .medium))
+                            .foregroundStyle(isToday ? Color.primary : Color.secondary)
+
+                        ZStack {
+                            Circle()
+                                .fill(isWorn ? Color.accentColor : Color.primary.opacity(isFuture ? 0.04 : 0.1))
+                            if isWorn {
+                                Image(systemName: "checkmark")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: 30, height: 30)
+                    }
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        if isToday {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.primary.opacity(0.08))
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
     }
