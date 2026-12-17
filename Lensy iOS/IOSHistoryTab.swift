@@ -92,23 +92,34 @@ struct IOSHistoryTab: View {
     @State private var editing: WearSession?
     @State private var deleting: WearSession?
     @State private var adding = false
+    @State private var lastSwipeAt = Date.distantPast
 
     private var oldestDate: Date? {
         sessions.map(\.startedAt).min()
     }
 
-    private func handlePeriodSwipe(_ value: DragGesture.Value, currentInterval: DateInterval?) {
-        guard period != .all, let iv = currentInterval else { return }
+    private enum SwipeDirection {
+        case backward
+        case forward
+    }
+
+    private func handlePeriodSwipe(_ value: DragGesture.Value, direction: SwipeDirection) {
+        guard period != .all, let iv = interval(period, anchor: anchor) else { return }
         let dx = value.translation.width
         let dy = value.translation.height
         guard abs(dx) > 45, abs(dx) > abs(dy) * 1.3 else { return }
-        if dx > 0 {
-            if let oldest = oldestDate, iv.start > oldest {
-                withAnimation(.snappy) {
-                    anchor = shifted(period, anchor: anchor, by: -1)
-                }
+        guard Date.now.timeIntervalSince(lastSwipeAt) > 0.25 else { return }
+
+        switch direction {
+        case .backward:
+            guard dx > 0, let oldest = oldestDate, iv.start > oldest else { return }
+            lastSwipeAt = .now
+            withAnimation(.snappy) {
+                anchor = shifted(period, anchor: anchor, by: -1)
             }
-        } else if !iv.contains(.now) {
+        case .forward:
+            guard dx < 0, !iv.contains(.now) else { return }
+            lastSwipeAt = .now
             withAnimation(.snappy) {
                 anchor = shifted(period, anchor: anchor, by: 1)
             }
@@ -154,9 +165,9 @@ struct IOSHistoryTab: View {
                         .frame(maxWidth: .infinity)
                     }
                     .contentShape(Rectangle())
-                    .gesture(
+                    .simultaneousGesture(
                         DragGesture(minimumDistance: 25)
-                            .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
+                            .onEnded { handlePeriodSwipe($0, direction: .forward) }
                     )
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
@@ -184,9 +195,9 @@ struct IOSHistoryTab: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 360)
                     .contentShape(Rectangle())
-                    .gesture(
+                    .simultaneousGesture(
                         DragGesture(minimumDistance: 25)
-                            .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
+                            .onEnded { handlePeriodSwipe($0, direction: .forward) }
                     )
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
@@ -220,9 +231,9 @@ struct IOSHistoryTab: View {
                             .foregroundStyle(.secondary)
                             .textCase(nil)
                             .contentShape(Rectangle())
-                            .gesture(
+                            .simultaneousGesture(
                                 DragGesture(minimumDistance: 25)
-                                    .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
+                                    .onEnded { handlePeriodSwipe($0, direction: .forward) }
                             )
                         }
                     }
@@ -231,9 +242,9 @@ struct IOSHistoryTab: View {
                         Color.clear
                             .frame(maxWidth: .infinity, minHeight: 360)
                             .contentShape(Rectangle())
-                            .gesture(
+                            .simultaneousGesture(
                                 DragGesture(minimumDistance: 25)
-                                    .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
+                                    .onEnded { handlePeriodSwipe($0, direction: .forward) }
                             )
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -243,11 +254,7 @@ struct IOSHistoryTab: View {
             .listStyle(.plain)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 35)
-                    .onEnded { value in
-                        if value.translation.width > 50 {
-                            handlePeriodSwipe(value, currentInterval: iv)
-                        }
-                    }
+                    .onEnded { handlePeriodSwipe($0, direction: .backward) }
             )
             .refreshable { await sync.sync(force: true) }
             .navigationTitle("History")
