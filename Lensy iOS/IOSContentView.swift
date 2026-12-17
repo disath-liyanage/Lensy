@@ -1,3 +1,4 @@
+import ActivityKit
 import SwiftUI
 import SwiftData
 import UIKit
@@ -40,20 +41,30 @@ struct IOSContentView: View {
             await auth.restore()
             if auth.isLoggedIn { await notifier.requestAccess() }
             await sync.sync(force: true)
+            reconcileActivity()
         }
         .onChange(of: auth.isLoggedIn) { _, loggedIn in
             if loggedIn { Task { await notifier.requestAccess() } }
+            reconcileActivity()
         }
+        .onChange(of: sync.activeStartedAt) { reconcileActivity() }
+        .onChange(of: limit) { reconcileActivity() }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 Task { await sync.sync() }
+                reconcileActivity()
             case .background:
                 syncInBackground()
             default:
                 break
             }
         }
+    }
+
+    private func reconcileActivity() {
+        let start = auth.isLoggedIn ? sync.activeStartedAt : nil
+        Task { await LiveActivityController.reconcile(startedAt: start, limitHours: limit) }
     }
 
     @MainActor
@@ -199,5 +210,46 @@ struct IOSAccountMenu: View {
         } label: {
             Image(systemName: "person.crop.circle")
         }
+    }
+}
+
+@MainActor
+enum LiveActivityController {
+    static func reconcile(startedAt: Date?, limitHours: Int) async {
+        let all = Activity<LensyActivityAttributes>.activities
+
+        // Ended cards the system left on the lock screen: clear them
+        for a in all where a.activityState == .ended || a.activityState == .dismissed {
+            await a.end(nil, dismissalPolicy: .immediate)
+        }
+        let live = all.filter { $0.activityState == .active || $0.activityState == .stale }
+
+        guard let startedAt else {
+            for a in live { await a.end(nil, dismissalPolicy: .immediate) }
+            return
+        }
+
+        let removeAt = startedAt.addingTimeInterval(Double(limitHours) * 3600)
+        let state = LensyActivityAttributes.ContentState(startedAt: startedAt, removeAt: removeAt)
+        let content = ActivityContent(
+            state: state,
+            staleDate: removeAt > .now ? removeAt : nil
+        )
+
+        if let current = live.first {
+            for extra in live.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
+            let inWarningZone = removeAt > .now && removeAt.timeIntervalSinceNow < Double(limitHours) * 3600 * 0.15
+            if current.content.state != state || (current.activityState == .stale && removeAt > .now) || inWarningZone {
+                await current.update(content)
+            }
+            return
+        }
+
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        _ = try? Activity.request(
+            attributes: LensyActivityAttributes(),
+            content: content,
+            pushType: nil
+        )
     }
 }

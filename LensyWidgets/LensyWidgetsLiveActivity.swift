@@ -1,80 +1,193 @@
-//
-//  LensyWidgetsLiveActivity.swift
-//  LensyWidgets
-//
-//  Created by Disath Liyanage on 2026-12-17.
-//
-
 import ActivityKit
 import WidgetKit
 import SwiftUI
 
-struct LensyWidgetsAttributes: ActivityAttributes {
-    public struct ContentState: Codable, Hashable {
-        // Dynamic stateful properties about your activity go here!
-        var emoji: String
-    }
-
-    // Fixed non-changing properties about your activity go here!
-    var name: String
-}
-
-struct LensyWidgetsLiveActivity: Widget {
+struct LensyLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: LensyWidgetsAttributes.self) { context in
-            // Lock screen/banner UI goes here
-            VStack {
-                Text("Hello \(context.state.emoji)")
-            }
-            .activityBackgroundTint(Color.cyan)
-            .activitySystemActionForegroundColor(Color.black)
-
+        ActivityConfiguration(for: LensyActivityAttributes.self) { context in
+            LensyLockScreenView(state: context.state, isStale: context.isStale)
+                .activityBackgroundTint(.clear)
+                .activitySystemActionForegroundColor(.primary)
         } dynamicIsland: { context in
-            DynamicIsland {
-                // Expanded UI goes here.  Compose the expanded UI through
-                // various regions, like leading/trailing/center/bottom
+            let s = context.state
+            let tint = statusColor(for: s, isStale: context.isStale)
+            let over = context.isStale || Date.now >= s.removeAt
+
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text("Leading")
+                    HStack(spacing: 8) {
+                        Image("LensyLogoTemplate")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 22, height: 22)
+                            .foregroundStyle(tint)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(over ? "Over limit" : "Worn")
+                                .font(.caption2)
+                                .foregroundStyle(over ? Color.red : Color.secondary)
+                                .lineLimit(1)
+                            Text(s.startedAt, style: .timer)
+                                .font(.system(.title3, design: .rounded).weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(over ? Color.red : Color.primary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.leading, 8)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("Trailing")
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("Remove at")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(s.removeAt, style: .time)
+                            .font(.callout.weight(.semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .padding(.trailing, 8)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text("Bottom \(context.state.emoji)")
-                    // more content
+                    ThickTimerBar(
+                        startedAt: s.startedAt,
+                        removeAt: s.removeAt,
+                        tint: tint,
+                        height: 10
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.top, 4)
+                    .padding(.bottom, 4)
                 }
             } compactLeading: {
-                Text("L")
+                Image("LensyLogoTemplate")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
+                    .foregroundStyle(tint)
             } compactTrailing: {
-                Text("T \(context.state.emoji)")
+                Text(s.startedAt, style: .timer)
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(over ? Color.red : Color.primary)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 62, alignment: .trailing)
             } minimal: {
-                Text(context.state.emoji)
+                Image("LensyLogoTemplate")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
+                    .foregroundStyle(tint)
             }
-            .widgetURL(URL(string: "http://www.apple.com"))
-            .keylineTint(Color.red)
+            .keylineTint(tint)
         }
     }
 }
 
-extension LensyWidgetsAttributes {
-    fileprivate static var preview: LensyWidgetsAttributes {
-        LensyWidgetsAttributes(name: "World")
+private func statusColor(
+    for state: LensyActivityAttributes.ContentState,
+    isStale: Bool,
+    now: Date = .now
+) -> Color {
+    if isStale || now >= state.removeAt {
+        return .red
+    }
+    let cap = max(state.removeAt.timeIntervalSince(state.startedAt), 1)
+    let remaining = state.removeAt.timeIntervalSince(now)
+    return remaining < cap * 0.15 ? .orange : .green
+}
+
+private struct ThickTimerBar: View {
+    let startedAt: Date
+    let removeAt: Date
+    let tint: Color
+    var height: CGFloat = 12
+
+    var body: some View {
+        let end = max(removeAt, startedAt.addingTimeInterval(1))
+        let scale = height / 4.0
+
+        GeometryReader { geo in
+            let w = max(geo.size.width, 1)
+            ProgressView(
+                timerInterval: startedAt...end,
+                countsDown: false,
+                label: { EmptyView() },
+                currentValueLabel: { EmptyView() }
+            )
+            .progressViewStyle(.linear)
+            .tint(tint)
+            .frame(width: w / scale)
+            .scaleEffect(scale, anchor: .center)
+            .frame(width: w, height: height)
+        }
+        .frame(height: height)
+        .clipShape(Capsule())
     }
 }
 
-extension LensyWidgetsAttributes.ContentState {
-    fileprivate static var smiley: LensyWidgetsAttributes.ContentState {
-        LensyWidgetsAttributes.ContentState(emoji: "😀")
-     }
-     
-     fileprivate static var starEyes: LensyWidgetsAttributes.ContentState {
-         LensyWidgetsAttributes.ContentState(emoji: "🤩")
-     }
-}
+private struct LensyLockScreenView: View {
+    let state: LensyActivityAttributes.ContentState
+    let isStale: Bool
 
-#Preview("Notification", as: .content, using: LensyWidgetsAttributes.preview) {
-   LensyWidgetsLiveActivity()
-} contentStates: {
-    LensyWidgetsAttributes.ContentState.smiley
-    LensyWidgetsAttributes.ContentState.starEyes
+    var body: some View {
+        let tint = statusColor(for: state, isStale: isStale)
+        let isOver = isStale || Date.now >= state.removeAt
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image("LensyLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .padding(3)
+                    .frame(width: 24, height: 24)
+                    .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                Text("Lensy")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+
+                Spacer()
+
+                if isOver {
+                    Text("Take them out")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.red)
+                }
+            }
+
+            HStack(alignment: .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(isOver ? "Over limit" : "Worn")
+                        .font(.caption2)
+                        .foregroundStyle(isOver ? Color.red : Color.secondary)
+                    Text(state.startedAt, style: .timer)
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(isOver ? Color.red : Color.primary)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Remove at")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(state.removeAt, style: .time)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+            }
+
+            ThickTimerBar(
+                startedAt: state.startedAt,
+                removeAt: state.removeAt,
+                tint: tint,
+                height: 12
+            )
+        }
+        .padding(16)
+    }
 }
