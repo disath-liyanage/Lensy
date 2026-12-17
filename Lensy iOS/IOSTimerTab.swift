@@ -34,43 +34,45 @@ struct IOSTimerTab: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Text(whenText(start))
-                    .font(.callout.weight(.medium))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Spacer(minLength: 10)
 
             Divider()
                 .frame(height: 28)
-                .padding(.horizontal, 14)
+
+            Spacer(minLength: 10)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("Remove at")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Text(whenText(start.addingTimeInterval(Double(limit) * 3600)))
-                    .font(.callout.weight(.medium))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.75)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Spacer(minLength: 10)
 
             Button {
                 adjusting = true
             } label: {
                 Image(systemName: "pencil")
-                    .font(.callout)
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                     .background(Color.primary.opacity(0.08), in: Circle())
             }
             .buttonStyle(.plain)
-            .padding(.leading, 8)
             .accessibilityLabel("Adjust start time")
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 12)
-        .padding(.vertical, 12)
+        .padding(.leading, 22)
+        .padding(.trailing, 10)
+        .padding(.vertical, 10)
         .background(.quaternary.opacity(0.5), in: Capsule())
     }
 
@@ -126,11 +128,11 @@ struct IOSTimerTab: View {
                             IOSWeekStrip(sessions: sessions, maxDays: maxDays, now: ctx.date)
                         }
 
-                        Spacer(minLength: 20)
+                        Spacer(minLength: 16)
 
                         if let start = sync.activeStartedAt {
                             LiveRing(start: start, limit: limit, size: ringSize(geo), showRemoveAt: false)
-                            Spacer(minLength: 20)
+                            Spacer(minLength: 16)
                             timesCapsule(start)
                         } else {
                             RingView(
@@ -142,12 +144,17 @@ struct IOSTimerTab: View {
                             )
                         }
 
-                        Spacer(minLength: 20)
+                        Spacer(minLength: 16)
 
                         actionButtons
+
+                        if running {
+                            Spacer(minLength: 16)
+                        }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, running ? 0 : 16)
                     .frame(minHeight: geo.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)

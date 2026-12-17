@@ -218,7 +218,7 @@ struct IOSAccountMenu: View {
                     .renderingMode(.original)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 28, height: 28)
+                    .frame(width: 34, height: 34)
                     .clipShape(Circle())
             } else {
                 Image(systemName: "person.crop.circle")

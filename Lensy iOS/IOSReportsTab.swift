@@ -2,24 +2,36 @@ import SwiftUI
 import Charts
 import UIKit
 
-struct IOSMetric: View {
+struct IOSMetricCard: View {
     let title: String
     let value: String
     let icon: String
     var tint: Color = .primary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: icon)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.caption2.weight(.medium))
+                Text(title)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .foregroundStyle(.secondary)
+
             Text(value)
-                .font(.title2.weight(.semibold).monospacedDigit())
+                .font(.title3.weight(.semibold).monospacedDigit())
                 .foregroundStyle(tint)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
     }
 }
 
@@ -82,25 +94,58 @@ struct IOSReportsTab: View {
                         oldestDate: oldestDate
                     )
 
-                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 14) {
-                        GridRow {
-                            IOSMetric(title: "Total worn", value: hm(total), icon: "clock")
-                            IOSMetric(
-                                title: "Days worn",
-                                value: "\(worn.count) of \(days.count)",
-                                icon: "calendar",
-                                tint: tooManyDays ? .orange : .primary
-                            )
+                    VStack(spacing: 12) {
+                        HStack(alignment: .center, spacing: 16) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "clock")
+                                        .font(.caption.weight(.medium))
+                                    Text("Total worn")
+                                        .font(.caption.weight(.medium))
+                                }
+                                .foregroundStyle(.secondary)
+
+                                Text(hm(total))
+                                    .font(.system(size: 34, weight: .bold, design: .rounded).monospacedDigit())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            Divider()
+                                .frame(height: 44)
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "calendar")
+                                        .font(.caption.weight(.medium))
+                                    Text("Days worn")
+                                        .font(.caption.weight(.medium))
+                                }
+                                .foregroundStyle(.secondary)
+
+                                Text("\(worn.count) of \(days.count)")
+                                    .font(.title2.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(tooManyDays ? Color.orange : Color.primary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Divider().gridCellColumns(2)
-                        GridRow {
-                            IOSMetric(title: "Avg per day", value: hm(avg), icon: "chart.bar")
-                            IOSMetric(title: "Longest", value: hm(longest / 3600), icon: "hourglass")
-                        }
-                        Divider().gridCellColumns(2)
-                        GridRow {
-                            IOSMetric(title: "Sessions", value: "\(inRange.count)", icon: "number")
-                            IOSMetric(
+                        .padding(16)
+                        .background(
+                            Color(uiColor: .secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        )
+
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2),
+                            spacing: 12
+                        ) {
+                            IOSMetricCard(title: "Avg per day", value: hm(avg), icon: "chart.bar")
+                            IOSMetricCard(title: "Longest", value: hm(longest / 3600), icon: "hourglass")
+                            IOSMetricCard(title: "Sessions", value: "\(inRange.count)", icon: "number")
+                            IOSMetricCard(
                                 title: "Over \(limit)h",
                                 value: "\(over)",
                                 icon: "exclamationmark.triangle",
@@ -108,13 +153,8 @@ struct IOSReportsTab: View {
                             )
                         }
                     }
-                    .padding(16)
-                    .background(
-                        Color(uiColor: .secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .gesture(
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(
                         DragGesture(minimumDistance: 30)
                             .onEnded { handlePeriodSwipe($0, currentInterval: iv) }
                     )

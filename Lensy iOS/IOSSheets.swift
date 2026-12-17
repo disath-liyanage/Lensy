@@ -427,7 +427,9 @@ private struct InlineStepperRow: View {
 
                 Text(unit.isEmpty ? "\(value)" : "\(value)\(unit)")
                     .font(.body.weight(.semibold).monospacedDigit())
-                    .frame(minWidth: unit.isEmpty ? 24 : 38)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: 44)
                     .multilineTextAlignment(.center)
                     .contentTransition(.numericText(value: Double(value)))
 
@@ -514,40 +516,48 @@ struct IOSSettingsSheet: View {
                                 Image(uiImage: image)
                                     .resizable()
                                     .scaledToFill()
-                                    .frame(width: 60, height: 60)
+                                    .frame(width: 72, height: 72)
                                     .clipShape(Circle())
                                     .overlay(
                                         Circle()
-                                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                                            .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
                                     )
                             } else {
                                 Image(systemName: "person.crop.circle.fill")
                                     .resizable()
                                     .scaledToFit()
-                                    .frame(width: 60, height: 60)
+                                    .frame(width: 72, height: 72)
                                     .foregroundStyle(.secondary)
                             }
                         }
 
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 8) {
                             if let email = auth.email {
                                 Text(email)
                                     .font(.subheadline.weight(.medium))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                             }
-                            HStack(spacing: 12) {
+                            HStack(spacing: 14) {
                                 PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                                    Text(profilePhoto.image == nil ? "Add Photo" : "Change Photo")
-                                        .font(.subheadline)
+                                    HStack(spacing: 5) {
+                                        Image(systemName: profilePhoto.image == nil ? "photo.badge.plus" : "photo")
+                                        Text(profilePhoto.image == nil ? "Add Photo" : "Change Photo")
+                                    }
+                                    .font(.subheadline.weight(.medium))
                                 }
                                 .buttonStyle(.borderless)
 
                                 if profilePhoto.image != nil {
-                                    Button("Remove", role: .destructive) {
+                                    Button(role: .destructive) {
                                         profilePhoto.remove()
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "trash")
+                                            Text("Remove")
+                                        }
+                                        .font(.subheadline.weight(.medium))
                                     }
-                                    .font(.subheadline)
                                     .buttonStyle(.borderless)
                                 }
                             }
@@ -590,16 +600,16 @@ struct IOSSettingsSheet: View {
                 }
 
                 Section("Wear") {
-                    InlineStepperRow(title: "Wear time", value: $limit, range: 4...20, unit: "h")
-                    InlineStepperRow(title: "Max days per week", value: $maxDays, range: 1...7)
+                    InlineStepperRow(title: "Wear Time", value: $limit, range: 4...20, unit: "h")
+                    InlineStepperRow(title: "Max Days per Week", value: $maxDays, range: 1...7)
                 }
 
                 Section("Reminders") {
-                    Toggle("Remind me to put lenses in", isOn: $putOnOn)
+                    Toggle("Remind me to put Lenses in", isOn: $putOnOn)
                     if putOnOn {
                         DatePicker("Time", selection: putOnTime, displayedComponents: .hourAndMinute)
                     }
-                    Toggle("Remind me to take lenses out", isOn: $removeOn)
+                    Toggle("Remind me to take Lenses out", isOn: $removeOn)
                     Picker("Snooze for", selection: $snooze) {
                         ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) min").tag($0) }
                     }
