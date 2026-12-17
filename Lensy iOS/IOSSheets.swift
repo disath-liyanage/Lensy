@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -396,7 +397,74 @@ struct IOSSessionEditor: View {
     }
 }
 
+private struct InlineStepperRow: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var unit: String = ""
+
+    private var canDecrement: Bool { value > range.lowerBound }
+    private var canIncrement: Bool { value < range.upperBound }
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 12)
+            HStack(spacing: 12) {
+                Button {
+                    if canDecrement { value -= 1 }
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 30, height: 30)
+                        .background(.quaternary.opacity(0.6), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canDecrement)
+                .opacity(canDecrement ? 1 : 0.35)
+                .accessibilityLabel("Decrease \(title)")
+
+                Text(unit.isEmpty ? "\(value)" : "\(value)\(unit)")
+                    .font(.body.weight(.semibold).monospacedDigit())
+                    .frame(minWidth: unit.isEmpty ? 24 : 38)
+                    .multilineTextAlignment(.center)
+                    .contentTransition(.numericText(value: Double(value)))
+
+                Button {
+                    if canIncrement { value += 1 }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 30, height: 30)
+                        .background(.quaternary.opacity(0.6), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canIncrement)
+                .opacity(canIncrement ? 1 : 0.35)
+                .accessibilityLabel("Increase \(title)")
+            }
+            .sensoryFeedback(.selection, trigger: value)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(unit.isEmpty ? "\(value)" : "\(value)\(unit)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                if canIncrement { value += 1 }
+            case .decrement:
+                if canDecrement { value -= 1 }
+            @unknown default:
+                break
+            }
+        }
+    }
+}
+
 struct IOSSettingsSheet: View {
+    @Environment(AuthStore.self) private var auth
+    @Environment(ProfilePhotoStore.self) private var profilePhoto
     @Environment(SyncService.self) private var sync
     @Environment(NotificationService.self) private var notifier
     @Environment(\.dismiss) private var dismiss
@@ -409,11 +477,10 @@ struct IOSSettingsSheet: View {
     @AppStorage("snoozeMinutes") private var snooze = 15
     @AppStorage("appTheme") private var themeRaw = AppTheme.system.rawValue
 
-    private var themeBinding: Binding<AppTheme> {
-        Binding(
-            get: { AppTheme(rawValue: themeRaw) ?? .system },
-            set: { themeRaw = $0.rawValue }
-        )
+    @State private var pickedPhoto: PhotosPickerItem?
+
+    private var appTheme: AppTheme {
+        AppTheme(rawValue: themeRaw) ?? .system
     }
 
     private var putOnTime: Binding<Date> {
@@ -440,14 +507,64 @@ struct IOSSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Profile") {
+                    HStack(spacing: 14) {
+                        Group {
+                            if let image = profilePhoto.image {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 60, height: 60)
+                                    .clipShape(Circle())
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                                    )
+                            } else {
+                                Image(systemName: "person.crop.circle.fill")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 60, height: 60)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let email = auth.email {
+                                Text(email)
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            HStack(spacing: 12) {
+                                PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                                    Text(profilePhoto.image == nil ? "Add Photo" : "Change Photo")
+                                        .font(.subheadline)
+                                }
+                                .buttonStyle(.borderless)
+
+                                if profilePhoto.image != nil {
+                                    Button("Remove", role: .destructive) {
+                                        profilePhoto.remove()
+                                    }
+                                    .font(.subheadline)
+                                    .buttonStyle(.borderless)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
                 Section("Appearance") {
                     HStack(spacing: 6) {
                         ForEach(AppTheme.allCases, id: \.self) { theme in
-                            let selected = (AppTheme(rawValue: themeRaw) ?? .system) == theme
+                            let selected = appTheme == theme
                             Button {
                                 withAnimation(.snappy(duration: 0.2)) {
                                     themeRaw = theme.rawValue
                                 }
+                                theme.apply()
                             } label: {
                                 HStack(spacing: 5) {
                                     Image(systemName: theme.icon)
@@ -473,8 +590,8 @@ struct IOSSettingsSheet: View {
                 }
 
                 Section("Wear") {
-                    Stepper("Wear time: \(limit) hours", value: $limit, in: 4...20)
-                    Stepper("Max days per week: \(maxDays)", value: $maxDays, in: 1...7)
+                    InlineStepperRow(title: "Wear time", value: $limit, range: 4...20, unit: "h")
+                    InlineStepperRow(title: "Max days per week", value: $maxDays, range: 1...7)
                 }
 
                 Section("Reminders") {
@@ -538,16 +655,6 @@ struct IOSSettingsSheet: View {
                     }
                 }
 
-                #if DEBUG
-                Section {
-                    Button("Test put-on reminder") { notifier.sendTest(category: "puton") }
-                    Button("Test remove reminder") { notifier.sendTest(category: "remove") }
-                } header: {
-                    Text("Test")
-                } footer: {
-                    Text("Arrives in about 10 seconds.")
-                }
-                #endif
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -558,7 +665,18 @@ struct IOSSettingsSheet: View {
                 }
             }
         }
+        .preferredColorScheme(appTheme.colorScheme)
+        .onAppear { appTheme.apply() }
         .onChange(of: settingsKey) { sync.replanReminders() }
+        .onChange(of: pickedPhoto) { _, newItem in
+            guard let newItem else { return }
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self) {
+                    profilePhoto.save(data: data)
+                }
+                pickedPhoto = nil
+            }
+        }
         .task { await notifier.refreshAuthorization() }
     }
 }

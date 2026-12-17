@@ -52,7 +52,11 @@ struct IOSContentView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                Task { await sync.sync() }
+                Task {
+                    await notifier.refreshAuthorization()
+                    await sync.sync()
+                }
+                sync.replanReminders()
                 reconcileActivity()
             case .background:
                 syncInBackground()
@@ -114,7 +118,7 @@ struct IOSContentView: View {
                 )
             }
         }
-        .safeAreaInset(edge: .bottom) { undoToast }
+        .overlay(alignment: .bottom) { undoToast }
         .animation(.snappy, value: sync.lastDeleted == nil)
         .sheet(isPresented: Binding(
             get: { notifier.askWornTime },
@@ -152,7 +156,7 @@ struct IOSContentView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
             .glassEffect(.regular, in: .capsule)
-            .padding(.bottom, 16)
+            .padding(.bottom, 76)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -172,6 +176,7 @@ struct IOSContentView: View {
 
 struct IOSAccountMenu: View {
     @Environment(AuthStore.self) private var auth
+    @Environment(ProfilePhotoStore.self) private var profilePhoto
     @Environment(SyncService.self) private var sync
     @Environment(NotificationService.self) private var notifier
     let onRequestSignOut: () -> Void
@@ -208,7 +213,16 @@ struct IOSAccountMenu: View {
                 Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
             }
         } label: {
-            Image(systemName: "person.crop.circle")
+            if let image = profilePhoto.image {
+                Image(uiImage: image)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 28, height: 28)
+                    .clipShape(Circle())
+            } else {
+                Image(systemName: "person.crop.circle")
+            }
         }
     }
 }

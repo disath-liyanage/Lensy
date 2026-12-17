@@ -74,24 +74,6 @@ struct IOSTimerTab: View {
         .background(.quaternary.opacity(0.5), in: Capsule())
     }
 
-    @ViewBuilder
-    private func ring(size: CGFloat) -> some View {
-        VStack(spacing: 22) {
-            if let start = sync.activeStartedAt {
-                LiveRing(start: start, limit: limit, size: size, showRemoveAt: false)
-                timesCapsule(start)
-            } else {
-                RingView(
-                    progress: 0,
-                    color: .secondary,
-                    title: "Lenses out",
-                    subtitle: "Tap Start when you put them in",
-                    size: size
-                )
-            }
-        }
-    }
-
     private var actionButtons: some View {
         VStack(spacing: 12) {
             Button {
@@ -145,14 +127,27 @@ struct IOSTimerTab: View {
                         }
 
                         Spacer(minLength: 20)
-                        ring(size: ringSize(geo))
+
+                        if let start = sync.activeStartedAt {
+                            LiveRing(start: start, limit: limit, size: ringSize(geo), showRemoveAt: false)
+                            Spacer(minLength: 20)
+                            timesCapsule(start)
+                        } else {
+                            RingView(
+                                progress: 0,
+                                color: .secondary,
+                                title: "Lenses out",
+                                subtitle: "Tap Start when you put them in",
+                                size: ringSize(geo)
+                            )
+                        }
+
                         Spacer(minLength: 20)
 
                         actionButtons
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 16)
+                    .padding(.vertical, 16)
                     .frame(minHeight: geo.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)

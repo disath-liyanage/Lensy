@@ -176,13 +176,20 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     private var putOnMinutes: Int { defaults.object(forKey: "putOnMinutes") as? Int ?? 480 }
 
     func requestAccess() async {
-        _ = try? await center.requestAuthorization(options: [.alert, .sound])
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
         await refreshAuthorization()
+        if granted {
+            sync?.replanReminders(force: true)
+        }
     }
 
     func refreshAuthorization() async {
+        let wasDenied = denied
         let s = await center.notificationSettings()
         denied = s.authorizationStatus == .denied
+        if wasDenied && !denied && s.authorizationStatus == .authorized {
+            sync?.replanReminders(force: true)
+        }
     }
 
     func cancelAll() {
@@ -199,49 +206,61 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         lastSignature = sig
 
         let putOnIDs = (0..<14).map { "puton-day-\($0)" }
-        var pending = ["remove-main"] + putOnIDs
+        var managedPending = ["remove-main"] + putOnIDs
         let delivered: [String]
         if activeStart == nil {
-            pending.append("remove-snooze")
+            managedPending.append("remove-snooze")
             delivered = ["remove-main", "remove-snooze"]
         } else {
-            pending.append("puton-snooze")
+            managedPending.append("puton-snooze")
             delivered = ["puton-snooze"] + putOnIDs
         }
-        center.removePendingNotificationRequests(withIdentifiers: pending)
-        center.removeDeliveredNotifications(withIdentifiers: delivered)
+
+        var scheduledIDs = Set<String>()
 
         if let start = activeStart, removeEnabled {
             let fireAt = start.addingTimeInterval(Double(limitHours) * 3600)
-            if fireAt > Date.now.addingTimeInterval(5) {
+            let delay = fireAt.timeIntervalSinceNow
+            if delay > 5 {
                 add(
                     id: "remove-main",
                     category: "remove",
                     title: "Time to take your lenses out",
                     body: "You've reached your \(limitHours) hour wear time.",
-                    at: fireAt
+                    inSeconds: delay
                 )
+                scheduledIDs.insert("remove-main")
             }
         }
 
         if putOnEnabled {
             let cal = Calendar.current
             let startOfToday = cal.startOfDay(for: .now)
+            let hour = putOnMinutes / 60
+            let minute = putOnMinutes % 60
             for offset in 0..<14 {
                 guard let day = cal.date(byAdding: .day, value: offset, to: startOfToday),
                       !skipDays.contains(day),
-                      let fireAt = cal.date(byAdding: .minute, value: putOnMinutes, to: day),
+                      let fireAt = cal.date(bySettingHour: hour, minute: minute, second: 0, of: day),
                       fireAt > Date.now
                 else { continue }
+                let id = "puton-day-\(offset)"
                 add(
-                    id: "puton-day-\(offset)",
+                    id: id,
                     category: "puton",
                     title: "Time to put your lenses in",
                     body: "Tap Already wearing if they're in already.",
                     at: fireAt
                 )
+                scheduledIDs.insert(id)
             }
         }
+
+        let toRemove = managedPending.filter { !scheduledIDs.contains($0) }
+        if !toRemove.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: toRemove)
+        }
+        center.removeDeliveredNotifications(withIdentifiers: delivered)
     }
 
     private func add(id: String, category: String, title: String, body: String, at date: Date) {
@@ -255,6 +274,16 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             from: date
         )
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    private func add(id: String, category: String, title: String, body: String, inSeconds seconds: TimeInterval) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.categoryIdentifier = category
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(seconds, 1), repeats: false)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
@@ -409,8 +438,8 @@ final class SyncService {
         planReminders()
     }
 
-    func replanReminders() {
-        planReminders()
+    func replanReminders(force: Bool = false) {
+        planReminders(force: force)
     }
 
     private func updatePending() {
@@ -418,7 +447,7 @@ final class SyncService {
         if n != pending { pending = n }
     }
 
-    private func planReminders() {
+    private func planReminders(force: Bool = false) {
         guard let notifier else { return }
         guard supabase.auth.currentSession != nil else {
             notifier.cancelAll()
@@ -429,7 +458,7 @@ final class SyncService {
         let today = cal.startOfDay(for: .now)
 
         var skip = Set<Date>()
-        if live.contains(where: { cal.startOfDay(for: $0.startedAt) == today }) {
+        if activeStartedAt != nil || live.contains(where: { cal.startOfDay(for: $0.startedAt) == today }) {
             skip.insert(today)
         }
         if let week = cal.dateInterval(of: .weekOfYear, for: .now),
@@ -440,7 +469,7 @@ final class SyncService {
                 d = cal.date(byAdding: .day, value: 1, to: d)!
             }
         }
-        notifier.reschedule(activeStart: activeStartedAt, skipDays: skip)
+        notifier.reschedule(activeStart: activeStartedAt, skipDays: skip, force: force)
     }
 
     private func updateTicker() {
