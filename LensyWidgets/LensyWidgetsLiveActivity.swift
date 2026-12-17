@@ -67,14 +67,7 @@ struct LensyLiveActivityWidget: Widget {
                     .frame(width: 24, height: 24)
                     .foregroundStyle(tint)
             } compactTrailing: {
-                Text(s.startedAt, style: .timer)
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(over ? Color.red : Color.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 56, alignment: .trailing)
+                CompactTrailingTimerView(startedAt: s.startedAt, over: over)
             } minimal: {
                 Image("LensyLogoTemplate")
                     .resizable()
@@ -84,6 +77,48 @@ struct LensyLiveActivityWidget: Widget {
             }
             .keylineTint(tint)
         }
+    }
+}
+
+private struct CompactTrailingTimerView: View {
+    let startedAt: Date
+    let over: Bool
+
+    var body: some View {
+        if #available(iOS 27.0, *) {
+            AdaptiveCompactTrailingTimer(startedAt: startedAt, over: over)
+        } else {
+            CompactTimerLabel(startedAt: startedAt, over: over)
+        }
+    }
+}
+
+@available(iOS 27.0, *)
+private struct AdaptiveCompactTrailingTimer: View {
+    @Environment(\.isDynamicIslandLimitedInWidth) private var isLimitedInWidth
+    let startedAt: Date
+    let over: Bool
+
+    var body: some View {
+        if !isLimitedInWidth {
+            CompactTimerLabel(startedAt: startedAt, over: over)
+        }
+    }
+}
+
+private struct CompactTimerLabel: View {
+    let startedAt: Date
+    let over: Bool
+
+    var body: some View {
+        Text(startedAt, style: .timer)
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(over ? Color.red : Color.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .multilineTextAlignment(.trailing)
+            .frame(maxWidth: 56, alignment: .trailing)
     }
 }
 
