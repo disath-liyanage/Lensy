@@ -64,7 +64,7 @@ struct IOSContentView: View {
 
     private func reconcileActivity() {
         let start = auth.isLoggedIn ? sync.activeStartedAt : nil
-        Task { await LiveActivityController.reconcile(startedAt: start, limitHours: limit) }
+        LiveActivityController.reconcile(startedAt: start, limitHours: limit)
     }
 
     @MainActor
@@ -215,7 +215,22 @@ struct IOSAccountMenu: View {
 
 @MainActor
 enum LiveActivityController {
-    static func reconcile(startedAt: Date?, limitHours: Int) async {
+    private static var inFlight: Task<Void, Never>?
+    private static var pending: (startedAt: Date?, limitHours: Int)?
+
+    static func reconcile(startedAt: Date?, limitHours: Int) {
+        pending = (startedAt, limitHours)
+        guard inFlight == nil else { return }
+        inFlight = Task { @MainActor in
+            while let next = pending {
+                pending = nil
+                await performReconcile(startedAt: next.startedAt, limitHours: next.limitHours)
+            }
+            inFlight = nil
+        }
+    }
+
+    private static func performReconcile(startedAt: Date?, limitHours: Int) async {
         let all = Activity<LensyActivityAttributes>.activities
 
         // Ended cards the system left on the lock screen: clear them

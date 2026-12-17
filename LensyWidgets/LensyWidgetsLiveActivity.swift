@@ -72,9 +72,9 @@ struct LensyLiveActivityWidget: Widget {
                     .monospacedDigit()
                     .foregroundStyle(over ? Color.red : Color.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.7)
                     .multilineTextAlignment(.trailing)
-                    .frame(width: 56, alignment: .trailing)
+                    .frame(maxWidth: 56, alignment: .trailing)
             } minimal: {
                 Image("LensyLogoTemplate")
                     .resizable()
