@@ -65,8 +65,8 @@
 		B361C13830D3317E008A3DCD /* LensyWidgets */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				B361C14830D3317F008A3DCD /* Exceptions for "LensyWidgets" folder in "LensyWidgetsExtension" target */,
 				B361C14A30D3317F008A3DCD /* Exceptions for "LensyWidgets" folder in "Lensy iOS" target */,
+				B361C14830D3317F008A3DCD /* Exceptions for "LensyWidgets" folder in "LensyWidgetsExtension" target */,
 			);
 			path = LensyWidgets;
 			sourceTree = "<group>";

@@ -14,22 +14,32 @@ struct IOSContentView: View {
 
     @AppStorage("wearLimitHours") private var limit = 14
     @State private var tab: MainTab = .timer
+    @State private var showSplash = true
     @State private var confirmSignOut = false
     @State private var hasUnsyncedOnSignOut = false
 
     private var sessions: [WearSession] { all.filter { $0.deletedAt == nil } }
 
     var body: some View {
-        Group {
-            if auth.isLoading {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if !auth.isLoggedIn {
-                IOSLoginView()
-            } else {
-                mainView
+        ZStack {
+            if !auth.isLoading {
+                if !auth.isLoggedIn {
+                    IOSLoginView()
+                        .transition(.opacity)
+                } else {
+                    mainView
+                        .transition(.opacity)
+                }
+            }
+
+            if showSplash {
+                IOSSplashView(ready: !auth.isLoading) {
+                    showSplash = false
+                }
+                .zIndex(1)
             }
         }
+        .animation(.easeInOut(duration: 0.3), value: auth.isLoggedIn)
         .sheet(isPresented: Binding(
             get: { notifier.showSettings },
             set: { notifier.showSettings = $0 }
